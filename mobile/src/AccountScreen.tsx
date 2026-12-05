@@ -4,6 +4,7 @@ import {ShieldCheck,UserRound,Percent,Mail,Lock,Eye,EyeOff,LogOut,Flame,Shield,S
 import {accountConfigured,Profile,register,login,logout,friendlyError,resendConfirmation,readProfileDetails,setAvatar,ProfileDetails} from './account';
 import {ApiError} from './authErrors';
 import RankCard from './RankCard';
+import RecoveryForm from './RecoveryForm';
 import {useToast} from './Toast';
 import {charcoal,gold,font} from './theme';
 export function Badge({profile}:{profile:Profile}){
@@ -12,6 +13,7 @@ export function Badge({profile}:{profile:Profile}){
 }
 export default function AccountScreen({profile,onProfile,restoring,onStudio,onSettings}:{profile:Profile|null;onProfile:(p:Profile|null)=>void;restoring:boolean;onStudio:()=>void;onSettings:()=>void}){
  const [mode,setMode]=useState<'login'|'register'>('login'),[email,setEmail]=useState(''),[name,setName]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[showPassword,setShowPassword]=useState(false),[remaining,setRemaining]=useState(0);
+ const [recovering,setRecovering]=useState(false);
  const [details,setDetails]=useState<ProfileDetails|null>(null),[avatarBusy,setAvatarBusy]=useState(false);
  useEffect(()=>{let active=true;setDetails(null);if(profile)void readProfileDetails().then(v=>{if(active)setDetails(v);}).catch(()=>{});return()=>{active=false;};},[profile?.id]);
  const avatars={flame:Flame,shield:Shield,star:Star,crown:Crown,book:BookOpen,music:Music};
@@ -41,7 +43,7 @@ export default function AccountScreen({profile,onProfile,restoring,onStudio,onSe
  <View style={s.badge}><Percent color={gold} size={20}/><Text style={s.badgeText}>Скидка 10% на товары Swart Flame</Text></View>
  <Text style={s.muted}>Цена со скидкой подтверждается сервером. Внешние магазины должны поддерживать эту скидку отдельно.</Text>
  <Pressable disabled={busy} style={s.secondary} onPress={()=>{if(working.current)return;working.current=true;setBusy(true);void logout().then(()=>{onProfile(null);setMode('login');setPassword('');setMessage('');toast({kind:'info',title:'Вы вышли из аккаунта'});}).catch(fail).finally(()=>{working.current=false;setBusy(false);});}}><LogOut color={gold} size={19}/><Text style={s.badgeText}>Выйти</Text></Pressable>
- </View>:<View style={s.card}>
+ </View>:recovering?<RecoveryForm initialEmail={email} onBack={()=>setRecovering(false)} onDone={e=>{setEmail(e);setPassword('');setMode('login');setRecovering(false);}}/>:<View style={s.card}>
  <Text style={s.heading}>{mode==='login'?'Вход':'Регистрация'}</Text>
  <Text style={s.muted}>{accountConfigured?'Присоединяйтесь к вселенной Swart Flame.':'Сервис регистрации ещё не подключён.'}</Text>
  {mode==='register'&&<View style={s.field}><UserRound color={gold} size={20}/><TextInput accessibilityLabel="Имя" placeholder="Имя" placeholderTextColor="#AAA" value={name} onChangeText={setName} maxLength={60} editable={!busy} style={s.input}/></View>}
@@ -50,6 +52,7 @@ export default function AccountScreen({profile,onProfile,restoring,onStudio,onSe
  {!!message&&<Text style={s.muted}>{message}</Text>}
  {pending&&<View style={s.pending}><Mail color={gold} size={22}/><View style={{flex:1,gap:5}}><Text style={s.badgeText}>Подтвердите электронную почту</Text><Text style={s.muted}>Проверьте входящие и папку «Спам».</Text><Pressable disabled={busy||remaining>0} onPress={()=>void resend()}><Text style={[s.badgeText,{opacity:remaining>0?0.6:1}]}>{remaining>0?'Повторная отправка через '+remaining+' с':'Отправить письмо повторно'}</Text></Pressable></View></View>}
  <Pressable disabled={busy||!accountConfigured} onPress={()=>void submit()} style={[s.button,{opacity:(busy||!accountConfigured)?0.5:1}]}>{busy?<ActivityIndicator color={charcoal}/>:<Text style={s.buttonText}>{mode==='login'?'Войти':'Зарегистрироваться'}</Text>}</Pressable>
+ {mode==='login'&&<Pressable disabled={busy} onPress={()=>{setPassword('');setRecovering(true);}} style={{padding:10,alignItems:'center'}}><Text style={s.badgeText}>Забыли пароль?</Text></Pressable>}
  <Pressable disabled={busy} onPress={()=>{setMode(mode==='login'?'register':'login');setMessage('');setPassword('');setShowPassword(false);}} style={{padding:12,alignItems:'center'}}><Text style={s.badgeText}>{mode==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}</Text></Pressable>
  </View>}</ScrollView>;
 }

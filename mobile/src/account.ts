@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import {z} from 'zod';
+import AsyncStorage from '@react-native-async-storage/async-storage';
 import {fetch as expoFetch} from 'expo/fetch';
 import {safeHttps} from './catalogSchema';
 import {ApiError,ConnectionError,parseApiError,friendlyError} from './authErrors';
@@ -132,3 +133,27 @@ export async function saveCatalogItem(id:string|null,item:Omit<StudioItem,'id'|'
 export async function deleteCatalogItem(id:string){await studioRpc('sf_catalog_delete',{p_id:id});}
 export async function studioUsers(query:string){return z.array(z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),created_at:z.string(),visits:z.number()})).parse(await studioRpc('sf_studio_users',{p_query:query}));}
 export async function studioAudit(){return z.array(z.object({id:z.string(),action:z.string(),target:z.string(),created_at:z.string()})).parse(await studioRpc('sf_studio_audit_list'));}
+
+export async function requestPasswordRecovery(email:string){
+ await api('/auth/v1/recover',{method:'POST',body:JSON.stringify({email})});
+}
+export async function recoverPassword(email:string,code:string,password:string){
+ if(!/^\d{6,10}$/.test(code)||password.length<8)throw new Error('Invalid recovery data');
+ // The temporary recovery session never replaces the existing app session.
+ const temporary=sessionSchema.parse(await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({email,token:code,type:'recovery'})}));
+ try{await api('/auth/v1/user',{method:'PUT',body:JSON.stringify({password})},temporary.access_token);}
+ finally{await api('/auth/v1/logout?scope=local',{method:'POST'},temporary.access_token).catch(()=>{});}
+}
+const publicCache=z.object({posts:z.array(studioPostSchema).max(100).optional(),max:z.array(postSchema).max(50).optional(),catalog:z.array(studioCatalogSchema).max(1000).optional(),banners:z.array(z.object({id:z.string(),name:z.string(),url:z.string().refine(safeHttps)})).max(50).optional()});
+export type PublicCache=z.infer<typeof publicCache>;
+const publicCacheKey='sf.public.v2:'+base;
+export async function readPublicCache():Promise<PublicCache>{
+ if(!accountConfigured)return {};
+ try{const s=await AsyncStorage.getItem(publicCacheKey);if(s&&s.length<2000000)return publicCache.parse(JSON.parse(s));}catch{}
+ return {};
+}
+let cacheQueue:Promise<void>=Promise.resolve();
+export function savePublicCache(patch:PublicCache){
+ if(!accountConfigured)return;
+ cacheQueue=cacheQueue.then(async()=>{try{const current=await readPublicCache(),next=publicCache.parse({...current,...patch}),s=JSON.stringify(next);if(s.length<2000000)await AsyncStorage.setItem(publicCacheKey,s);}catch{}});
+}
