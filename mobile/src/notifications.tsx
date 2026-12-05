@@ -78,7 +78,7 @@ export function useNotificationDelivery(profile:Profile|null){
  return {granted,connected,sync};
 }
 type Delivery=ReturnType<typeof useNotificationDelivery>;
-export function NotificationCenter({profile,delivery}:{profile:Profile|null;delivery:Delivery}){
+export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|null;delivery:Delivery;onLogin:()=>void}){
  const [items,setItems]=useState<Notice[]>([]),[fallback,setFallback]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const refresh=async()=>{
   if(!profile){setItems([]);return;}
@@ -96,7 +96,7 @@ export function NotificationCenter({profile,delivery}:{profile:Profile|null;deli
   try{await rpc('sf_set_email_preference',{p_enabled:v});setFallback(v);}catch{setMessage('Не удалось сохранить настройку.');}finally{setBusy(false);}
  };
  const allow=async()=>{
-  try{const granted=await askNotifications();if(!granted)Alert.alert('Уведомления отключены','Разрешение можно включить в настройках Android.',[{text:'Закрыть'},{text:'Настройки',onPress:()=>void Linking.openSettings()}]);await delivery.sync();}catch{setMessage('Не удалось изменить разрешение.');}
+  try{await Linking.openSettings();}catch{setMessage('Не удалось открыть настройки Android.');}
  };
  return <ScrollView contentContainerStyle={styles.content}>
  <Text style={styles.heading}>Уведомления</Text>
@@ -104,10 +104,10 @@ export function NotificationCenter({profile,delivery}:{profile:Profile|null;deli
   <View style={styles.row}><Bell color={gold}/><Text style={styles.flexText}>Push-уведомления: {delivery.granted?'разрешены':'отключены'}</Text></View>
   <Text style={styles.muted}>{delivery.connected?'Устройство подключено':pushConfigured?'Доставка ещё не подключена':'Push-сервис пока не настроен'}</Text>
   <Pressable style={styles.button} onPress={()=>void allow()}><Text style={styles.buttonText}>Управление разрешением</Text></Pressable>
-  <View style={styles.row}><Mail color={gold}/><Text style={styles.flexText}>Резервная доставка на почту</Text><Switch disabled={!profile||busy} value={fallback} onValueChange={v=>void changeEmail(v)} trackColor={{true:'#79600B'}} thumbColor={fallback?gold:'#BDBDBD'}/></View>
+  <View style={styles.row}><Mail color={gold}/><Text style={styles.flexText}>Резервная доставка на почту</Text><Switch disabled={busy} value={fallback} onValueChange={v=>{if(!profile){onLogin();return;}void changeEmail(v);}} trackColor={{true:'#79600B'}} thumbColor={fallback?gold:'#BDBDBD'}/></View>
   <Text style={styles.muted}>С вашего согласия отправим письмо при ошибке push или отсутствии подтверждения в течение 30 минут. Иногда письмо может прийти вместе с push.</Text>
  </View>
- {!profile?<Text style={styles.muted}>Войдите в аккаунт для получения персональной ленты уведомлений.</Text>:<Pressable disabled={busy} onPress={()=>void refresh()} style={{padding:10}}><Text style={styles.gold}>{busy?'Обновление…':'Обновить'}</Text></Pressable>}
+ {!profile?<Pressable accessibilityRole="button" onPress={onLogin} style={styles.button}><Text style={styles.buttonText}>Войти для получения уведомлений</Text></Pressable>:<Pressable disabled={busy} onPress={()=>void refresh()} style={{padding:10}}><Text style={styles.gold}>{busy?'Обновление…':'Обновить'}</Text></Pressable>}
  {!!message&&<Text style={styles.muted}>{message}</Text>}
  {items.length===0&&<Text style={styles.muted}>Пока нет уведомлений.</Text>}
  {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{Alert.alert(n.title,n.body);void rpc('sf_read_notice',{p_id:n.id}).then(()=>setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x))).catch(()=>{});}}>
