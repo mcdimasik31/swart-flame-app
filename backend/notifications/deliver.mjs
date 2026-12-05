@@ -1,0 +1,51 @@
+import {pathToFileURL} from 'node:url';
+export function shouldEmail(n,now=Date.now()){
+ return !!n.email&&!n.acknowledged_at&&(n.push_state==='failed'||now-Date.parse(n.created_at)>=30*60*1000)&&(!n.email_attempt_at||now-Date.parse(n.email_attempt_at)>=15*60*1000);
+}
+export function pushPayload(n){
+ return {to:n.device_token,title:'Swart Flame',body:'У вас новое уведомление в приложении.',channelId:n.kind,sound:'default',data:{notificationId:n.id},ttl:1800};
+}
+async function main(){
+ const {SF_SUPABASE_URL:base,SF_SUPABASE_SERVICE_ROLE_KEY:service,SF_EXPO_ACCESS_TOKEN:expoToken,SF_RESEND_API_KEY:emailKey,SF_EMAIL_FROM:from}=process.env;
+ if(!base||!service)throw Error('Missing backend configuration');
+ const u=new URL(base);if(u.protocol!=='https:'||u.username||u.password||u.search||u.hash)throw Error('Invalid backend URL');
+ const request=async(url,opts={})=>{
+  const r=await fetch(url,{...opts,redirect:'error',signal:AbortSignal.timeout(15000)});
+  if(!r.ok)throw Error('HTTP '+r.status+' from '+new URL(url).hostname);
+  const t=await r.text();return t?JSON.parse(t):null;
+ };
+ const db=(path,body,method='POST')=>request(new URL('/rest/v1/'+path,u),{method,headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify(body)});
+ const patch=(id,data)=>db('sf_notices?id=eq.'+encodeURIComponent(id),data,'PATCH');
+ const expo=(path,body)=>request('https://exp.host/--/api/v2/push/'+path,{method:'POST',headers:{'Content-Type':'application/json',...(expoToken?{Authorization:'Bearer '+expoToken}:{})},body:JSON.stringify(body)});
+ const rows=await db('rpc/sf_delivery_batch',{p_limit:100});
+ let errors=0;
+ for(const n of rows){
+  try{
+   if(n.push_state==='queued'){
+    if(!n.device_token){await patch(n.id,{push_state:'failed'});n.push_state='failed';}
+    else{
+     const ticket=(await expo('send',pushPayload(n))).data;
+     if(ticket?.status==='ok'&&ticket.id){await patch(n.id,{push_state:'sent',push_ticket:ticket.id,push_token:n.device_token,push_at:new Date().toISOString()});n.push_state='sent';}
+     else if(ticket?.status==='error'){await patch(n.id,{push_state:'failed'});n.push_state='failed';}
+     else throw Error('Unexpected push response');
+    }
+   }else if(n.push_ticket&&Date.now()-Date.parse(n.push_at)>15*60*1000){
+    const r=(await expo('getReceipts',{ids:[n.push_ticket]})).data?.[n.push_ticket];
+    if(r?.status==='error'){await patch(n.id,{push_state:'failed',push_ticket:null});n.push_state='failed';}
+    else if(r?.status==='ok'||Date.now()-Date.parse(n.push_at)>24*60*60*1000)await patch(n.id,{push_ticket:null});
+   }
+   if(emailKey&&from&&shouldEmail(n)){
+    // Re-read consent, current acknowledgment and pending state before email.
+    const current=(await db('rpc/sf_delivery_batch',{p_limit:100})).find(x=>x.id===n.id);
+    if(!current||!shouldEmail(current))continue;
+    await patch(n.id,{email_attempt_at:new Date().toISOString()});
+    // A generic message avoids exposing personal notification content in email.
+    await request('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+emailKey,'Content-Type':'application/json','Idempotency-Key':'sf-notice-'+n.id},body:JSON.stringify({from,to:[current.email],subject:'Новое уведомление Swart Flame',text:'У вас новое уведомление. Откройте приложение Swart Flame и перейдите в раздел «Уведомления». Управление резервной доставкой доступно в приложении.'})});
+    await patch(n.id,{email_sent_at:new Date().toISOString()});
+   }
+  }catch(e){errors++;console.error('Delivery error: '+(e instanceof Error?e.message:'Unknown error'));}
+ }
+ console.log('Processed '+rows.length+' notices; errors '+errors);
+ if(errors)process.exitCode=1;
+}
+if(process.argv[1]&&pathToFileURL(process.argv[1]).href===import.meta.url)main().catch(e=>{console.error(e.message);process.exitCode=1;});

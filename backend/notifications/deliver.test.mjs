@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {shouldEmail,pushPayload} from './deliver.mjs';
+const now=Date.parse('2026-12-05T12:00:00Z');
+const n={id:'id',email:'example@example.com',kind:'news',device_token:'token',push_state:'sent',created_at:'2026-12-05T11:40:00Z',acknowledged_at:null,email_attempt_at:null};
+test('no immediate fallback for accepted push',()=>assert.equal(shouldEmail(n,now),false));
+test('fallback after 30 minutes without acknowledgment',()=>assert.equal(shouldEmail({...n,created_at:'2026-12-05T11:29:00Z'},now),true));
+test('known push failure uses email',()=>assert.equal(shouldEmail({...n,push_state:'failed'},now),true));
+test('opt-out or acknowledged prevents email',()=>{assert.equal(shouldEmail({...n,email:null,push_state:'failed'},now),false);assert.equal(shouldEmail({...n,acknowledged_at:'yes',push_state:'failed'},now),false);});
+test('recent attempt waits and push is generic',()=>{assert.equal(shouldEmail({...n,push_state:'failed',email_attempt_at:'2026-12-05T11:59:00Z'},now),false);assert.equal(pushPayload({...n,body:'private'}).data.notificationId,'id');assert.ok(!pushPayload({...n,body:'private'}).body.includes('private'));});

@@ -37,7 +37,7 @@ async function refreshSession():Promise<Session|null>{
  })();
  try{return await refreshJob;}finally{refreshJob=null;}
 }
-async function authorized(path:string,options:RequestInit={}){
+export async function authorized(path:string,options:RequestInit={}){
  let s=session??await refreshSession();if(!s)throw new Error('Войдите в аккаунт.');
  try{return await api(path,options,s.access_token);}catch(e){if(!(e instanceof ApiError)||e.status!==401)throw e;s=await refreshSession();if(!s)throw new Error('Войдите повторно.');return api(path,options,s.access_token);}
 }
@@ -49,9 +49,9 @@ export async function restoreProfile():Promise<Profile|null>{
  if(!accountConfigured)return null;
  const s=await refreshSession();return s?getProfile():null;
 }
-export async function register(email:string,password:string,name:string){
+export async function register(email:string,password:string,name:string,phone:string){
  // Server assigns citizen role. No role is accepted from registration form.
- await api('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password,data:{display_name:name}})});
+ await api('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password,data:{display_name:name,registration_phone:phone}})});
 }
 export async function login(email:string,password:string):Promise<Profile>{
  const expected=++epoch;
@@ -59,6 +59,8 @@ export async function login(email:string,password:string):Promise<Profile>{
  await remember(s,expected);return getProfile();
 }
 export async function logout(){
+ try{await authorized('/rest/v1/rpc/sf_remove_device',{method:'POST',body:JSON.stringify({p_token:await SecureStore.getItemAsync('sf.push.token')??''})});}catch{}
+ await SecureStore.deleteItemAsync('sf.push.token').catch(()=>{});
  const s=session;epoch++;session=null;
  await SecureStore.deleteItemAsync(storage);
  if(s)await api('/auth/v1/logout',{method:'POST'},s.access_token).catch(()=>{});
@@ -76,4 +78,24 @@ export async function readMaxPosts():Promise<MaxPost[]>{
 export function friendlyError(e:unknown){
  if(e instanceof ApiError){if(e.status===429)return 'Слишком много попыток. Попробуйте позже.';if(e.status===400||e.status===401)return 'Проверьте данные для входа и подтверждение почты.';if(e.status===403)return 'Доступ запрещён.';}
  return 'Не удалось выполнить запрос. Проверьте подключение и повторите.';
+}
+
+export function normalizePhone(value:string){
+ const p=value.trim().replace(/[\s()-]/g,'');
+ return /^\+[1-9]\d{7,14}$/.test(p)?p:null;
+}
+export async function readAccountPhone(){
+ const data=z.object({phone:z.string().nullable().optional(),phone_confirmed_at:z.string().nullable().optional(),user_metadata:z.object({registration_phone:z.string().optional()}).optional()}).parse(await authorized('/auth/v1/user'));
+ return {phone:data.phone_confirmed_at?data.phone??'':'',pending:data.user_metadata?.registration_phone??''};
+}
+export async function requestPhoneCode(phone:string){
+ if(!normalizePhone(phone))throw new Error('Некорректный номер');
+ await authorized('/auth/v1/user',{method:'PUT',body:JSON.stringify({phone})});
+}
+export async function confirmPhoneCode(phone:string,code:string){
+ const expected=epoch;
+ const result=await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({phone,token:code,type:'phone_change'})},session?.access_token);
+ const parsed=sessionSchema.safeParse(result);
+ if(parsed.success)await remember(parsed.data,expected);
+ return readAccountPhone();
 }

@@ -1,0 +1,30 @@
+name: Уведомления — резервная доставка
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: swart-flame-notification-delivery
+  cancel-in-progress: false
+jobs:
+  delivery:
+    if: vars.SF_NOTIFICATIONS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      SF_SUPABASE_URL: ${{ vars.SF_SUPABASE_URL }}
+      SF_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SF_SUPABASE_SERVICE_ROLE_KEY }}
+      SF_EXPO_ACCESS_TOKEN: ${{ secrets.SF_EXPO_ACCESS_TOKEN }}
+      SF_RESEND_API_KEY: ${{ secrets.SF_RESEND_API_KEY }}
+      SF_EMAIL_FROM: ${{ vars.SF_EMAIL_FROM }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: node --test backend/notifications/deliver.test.mjs backend/max/sync.test.mjs
+      - run: node backend/notifications/deliver.mjs

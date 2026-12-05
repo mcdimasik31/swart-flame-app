@@ -18,7 +18,7 @@ export const sections=[
  {id:'contacts',label:'Контакты',Icon:Contact},
 ] as const;
 export type Section=typeof sections[number]['id'];
-const brand=require('../assets/brand.jpg');
+const brand=require('../assets/brand.png');
 export default function SideDrawer({open,close,selected,select,reducedMotion,refresh,refreshing}:{open:boolean;close:()=>void;selected:Section|null;select:(section:Section)=>void;reducedMotion:boolean;refresh?:()=>void;refreshing:boolean}){
  const {width}=useWindowDimensions();
  const panelWidth=Math.min(340,Math.max(0,width-36));

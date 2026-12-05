@@ -1,0 +1,119 @@
+import React,{useEffect,useState,useCallback} from 'react';
+import {AppState,Alert,Linking,Modal,Pressable,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
+import * as Notifications from 'expo-notifications';
+import * as SecureStore from 'expo-secure-store';
+import Constants from 'expo-constants';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import {Bell,BookOpen,Gift,Trophy,ShoppingBag,Clock,ShieldCheck,Mail,Image as ImageIcon,Newspaper,CheckCircle2} from 'lucide-react-native';
+import {z} from 'zod';
+import {Profile,authorized,accountConfigured} from './account';
+import {charcoal,gold,font} from './theme';
+const permissionKey='sf.permissions.intro.v1';
+const projectId=String(Constants.expoConfig?.extra?.eas?.projectId??'');
+const pushConfigured=/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(projectId);
+const kinds={news:{label:'Новости',icon:Newspaper},promotion:{label:'Акции',icon:ShoppingBag},giveaway:{label:'Розыгрыши',icon:Gift},tournament:{label:'Турниры',icon:Trophy},book:{label:'Книги',icon:BookOpen},reminder:{label:'Напоминания',icon:Clock},account:{label:'Аккаунт',icon:ShieldCheck}};
+type Kind=keyof typeof kinds;
+const itemSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion','giveaway','tournament','book','reminder','account']),title:z.string(),body:z.string(),created_at:z.string(),read_at:z.string().nullable()});
+type Notice=z.infer<typeof itemSchema>;
+Notifications.setNotificationHandler({handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:false})});
+async function channels(){
+ await Promise.all(Object.entries(kinds).map(([id,k])=>Notifications.setNotificationChannelAsync(id,{name:k.label,importance:id==='reminder'?Notifications.AndroidImportance.HIGH:Notifications.AndroidImportance.DEFAULT,lightColor:gold,vibrationPattern:[0,120,80,120]})));
+}
+export async function askNotifications(){
+ await channels();
+ const current=await Notifications.getPermissionsAsync();
+ if(current.granted)return true;
+ if(!current.canAskAgain)return false;
+ return (await Notifications.requestPermissionsAsync()).granted;
+}
+export function PermissionIntro(){
+ const [visible,setVisible]=useState(false),[busy,setBusy]=useState(false);
+ useEffect(()=>{let active=true;void AsyncStorage.getItem(permissionKey).then(v=>{if(active&&!v)setVisible(true);}).catch(()=>{});return()=>{active=false;};},[]);
+ const finish=async(request:boolean)=>{
+  if(busy)return;setBusy(true);
+  try{if(request)await askNotifications();await AsyncStorage.setItem(permissionKey,'1');setVisible(false);}catch{Alert.alert('Не удалось запросить разрешение','Разрешение можно изменить в центре уведомлений.');setVisible(false);}finally{setBusy(false);}
+ };
+ return <Modal visible={visible} transparent animationType="fade" onRequestClose={()=>void finish(false)}>
+  <View style={styles.overlay}><View style={styles.card}>
+  <Bell color={gold} size={34}/><Text style={styles.heading}>Разрешения приложения</Text>
+  <Text style={styles.body}>Выберите, хотите ли вы получать новости, акции и напоминания. Отказ не ограничит доступ к приложению.</Text>
+  <View style={styles.row}><Bell color={gold} size={22}/><Text style={styles.flexText}>Уведомления и обычные напоминания</Text></View>
+  <View style={styles.row}><ImageIcon color={gold} size={22}/><Text style={styles.flexText}>Фото и видео — доступ к выбранным файлам при необходимости</Text></View>
+  <View style={styles.row}><Clock color={gold} size={22}/><Text style={styles.flexText}>Точные будильники — отдельное разрешение при появлении функции</Text></View>
+  <Pressable disabled={busy} style={styles.button} onPress={()=>void finish(true)}><Text style={styles.buttonText}>Разрешить уведомления</Text></Pressable>
+  <Pressable disabled={busy} style={{padding:12}} onPress={()=>void finish(false)}><Text style={styles.gold}>Не сейчас</Text></Pressable>
+  </View></View>
+ </Modal>;
+}
+async function rpc(name:string,body:Record<string,unknown>){return authorized('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)});}
+async function ack(data:Record<string,unknown>){
+ const id=data.notificationId;
+ if(typeof id==='string'&&z.string().uuid().safeParse(id).success)await rpc('sf_ack_notice',{p_id:id});
+}
+export function useNotificationDelivery(profile:Profile|null){
+ const [granted,setGranted]=useState(false),[connected,setConnected]=useState(false);
+ const sync=useCallback(async()=>{
+  try{
+   const p=await Notifications.getPermissionsAsync();setGranted(p.granted);
+   if(!profile||!accountConfigured){setConnected(false);return;}
+   if(!p.granted||!pushConfigured){
+    const old=await SecureStore.getItemAsync('sf.push.token');
+    if(old)await rpc('sf_remove_device',{p_token:old}).catch(()=>{});
+    setConnected(false);return;
+   }
+   await channels();
+   const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
+   await rpc('sf_register_device',{p_token:token});
+   await SecureStore.setItemAsync('sf.push.token',token);setConnected(true);
+  }catch{setConnected(false);}
+ },[profile?.id]);
+ useEffect(()=>{void sync();const app=AppState.addEventListener('change',s=>{if(s==='active')void sync();});return()=>app.remove();},[sync]);
+ useEffect(()=>{
+  if(!profile)return;
+  const r=Notifications.addNotificationReceivedListener(n=>void ack(n.request.content.data).catch(()=>{}));
+  const s=Notifications.addNotificationResponseReceivedListener(n=>void ack(n.notification.request.content.data).catch(()=>{}));
+  void Notifications.getLastNotificationResponseAsync().then(n=>n&&ack(n.notification.request.content.data)).catch(()=>{});
+  return()=>{r.remove();s.remove();};
+ },[profile?.id]);
+ return {granted,connected,sync};
+}
+type Delivery=ReturnType<typeof useNotificationDelivery>;
+export function NotificationCenter({profile,delivery}:{profile:Profile|null;delivery:Delivery}){
+ const [items,setItems]=useState<Notice[]>([]),[fallback,setFallback]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
+ const refresh=async()=>{
+  if(!profile){setItems([]);return;}
+  setBusy(true);
+  try{
+   const a=await authorized('/rest/v1/sf_notices?select=id,kind,title,body,created_at,read_at&order=created_at.desc&limit=100');
+   setItems(z.array(itemSchema).parse(a));
+   const b=await rpc('sf_email_preference',{});
+   setFallback(b===true);setMessage('');
+  }catch{setMessage('Не удалось обновить уведомления.');}finally{setBusy(false);}
+ };
+ useEffect(()=>{void refresh();},[profile?.id]);
+ const changeEmail=async(v:boolean)=>{
+  if(busy||!profile)return;setBusy(true);
+  try{await rpc('sf_set_email_preference',{p_enabled:v});setFallback(v);}catch{setMessage('Не удалось сохранить настройку.');}finally{setBusy(false);}
+ };
+ const allow=async()=>{
+  try{const granted=await askNotifications();if(!granted)Alert.alert('Уведомления отключены','Разрешение можно включить в настройках Android.',[{text:'Закрыть'},{text:'Настройки',onPress:()=>void Linking.openSettings()}]);await delivery.sync();}catch{setMessage('Не удалось изменить разрешение.');}
+ };
+ return <ScrollView contentContainerStyle={styles.content}>
+ <Text style={styles.heading}>Уведомления</Text>
+ <View style={styles.card}>
+  <View style={styles.row}><Bell color={gold}/><Text style={styles.flexText}>Push-уведомления: {delivery.granted?'разрешены':'отключены'}</Text></View>
+  <Text style={styles.muted}>{delivery.connected?'Устройство подключено':pushConfigured?'Доставка ещё не подключена':'Push-сервис пока не настроен'}</Text>
+  <Pressable style={styles.button} onPress={()=>void allow()}><Text style={styles.buttonText}>Управление разрешением</Text></Pressable>
+  <View style={styles.row}><Mail color={gold}/><Text style={styles.flexText}>Резервная доставка на почту</Text><Switch disabled={!profile||busy} value={fallback} onValueChange={v=>void changeEmail(v)} trackColor={{true:'#79600B'}} thumbColor={fallback?gold:'#BDBDBD'}/></View>
+  <Text style={styles.muted}>С вашего согласия отправим письмо при ошибке push или отсутствии подтверждения в течение 30 минут. Иногда письмо может прийти вместе с push.</Text>
+ </View>
+ {!profile?<Text style={styles.muted}>Войдите в аккаунт для получения персональной ленты уведомлений.</Text>:<Pressable disabled={busy} onPress={()=>void refresh()} style={{padding:10}}><Text style={styles.gold}>{busy?'Обновление…':'Обновить'}</Text></Pressable>}
+ {!!message&&<Text style={styles.muted}>{message}</Text>}
+ {items.length===0&&<Text style={styles.muted}>Пока нет уведомлений.</Text>}
+ {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{Alert.alert(n.title,n.body);void rpc('sf_read_notice',{p_id:n.id}).then(()=>setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x))).catch(()=>{});}}>
+ <View style={styles.row}><Icon color={gold} size={24}/><Text style={[styles.flexText,{fontFamily:font.bold}]}>{n.title}</Text>{n.read_at&&<CheckCircle2 color="#A1A1A1" size={17}/>}</View>
+ <Text style={styles.muted}>{kinds[n.kind as Kind].label} · {new Date(n.created_at).toLocaleString('ru-RU')}</Text><Text style={styles.body}>{n.body}</Text>
+ </Pressable>;})}
+ </ScrollView>;
+}
+const styles=StyleSheet.create({content:{padding:16,gap:12,paddingBottom:24},overlay:{flex:1,backgroundColor:'#000B',justifyContent:'center',padding:18},card:{backgroundColor:'#262626',borderRadius:18,padding:16,gap:12},heading:{fontFamily:font.bold,fontSize:23,color:'#FFF'},body:{fontFamily:font.regular,fontSize:14,color:'#EEE',lineHeight:21},muted:{fontFamily:font.regular,fontSize:12,color:'#BDBDBD',lineHeight:19},row:{flexDirection:'row',alignItems:'center',gap:10},flexText:{flex:1,color:'#FFF',fontFamily:font.medium,fontSize:14},button:{backgroundColor:gold,borderRadius:12,padding:14,alignItems:'center'},buttonText:{color:charcoal,fontFamily:font.bold,fontSize:13},gold:{color:gold,fontFamily:font.semi,fontSize:13,textAlign:'center'}});

@@ -8,13 +8,14 @@ import * as DocumentPicker from 'expo-document-picker';
 import {useAudioPlayer,useAudioPlayerStatus,setAudioModeAsync} from 'expo-audio';
 import Slider from '@react-native-community/slider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Heart,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Menu,UserRound} from 'lucide-react-native';
+import {Heart,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Menu,UserRound,Bell} from 'lucide-react-native';
 import Animated,{FadeInDown} from 'react-native-reanimated';
 import {fonts} from './fonts';
 import {vasekFonts} from './vasek.generated';
 import Intro from './Intro';
+import {PermissionIntro,NotificationCenter,useNotificationDelivery} from './notifications';
 import HomeScreen from './HomeScreen';
-import AccountScreen,{Badge} from './AccountScreen';
+import AccountScreen from './AccountScreen';
 import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme} from './theme';
@@ -22,7 +23,7 @@ import SideDrawer,{Section} from './SideDrawer';
 import {Catalog,Entry,initialCatalog,readCache,fetchCatalog,configured,safeHttps,title,body} from './catalog';
 
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
-const brand=require('../assets/brand.jpg');
+const brand=require('../assets/brand.png');
 type Prefs={favorites:string[]};
 const defaults:Prefs={favorites:[]};
 const PREF='sf.settings.v1';
@@ -71,10 +72,11 @@ function ContentScreen({heading,sub,entries,theme,empty,action,purchase}:{headin
 function Shell(){
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false);
  const [catalog,setCatalog]=useState(initialCatalog),[refreshing,setRefreshing]=useState(false),[offline,setOffline]=useState(false);
- const [selected,setSelected]=useState<Section|'account'>('home');
+ const [selected,setSelected]=useState<Section|'account'|'notifications'>('home');
  const [drawerOpen,setDrawerOpen]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null),[restoring,setRestoring]=useState(accountConfigured);
  const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]);
+ const delivery=useNotificationDelivery(profile);
  useEffect(()=>{let active=true;void restoreProfile().then(p=>{if(active)setProfile(p);}).catch(()=>{}).finally(()=>{if(active)setRestoring(false);});return()=>{active=false;};},[]);
  const theme=darkTheme;
  const reducedMotion=useReducedMotion();
@@ -103,10 +105,11 @@ function Shell(){
   }else if(item.buy){Alert.alert('Внешний магазин','Скидка Swart Flame применяется только при поддержке магазином. Открыть страницу?', [{text:'Отмена',style:'cancel'},{text:'Открыть',onPress:()=>void open(item.buy)}]);}
  };
  if(!ready)return <View style={{flex:1,backgroundColor:theme.background,justifyContent:'center'}}><ActivityIndicator color={gold}/></View>;
- return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','bottom','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Открыть меню" onPress={()=>setDrawerOpen(true)} style={{width:48,height:48,borderRadius:14,backgroundColor:gold,justifyContent:'center',alignItems:'center'}}><Menu color={charcoal} size={28}/></Pressable></View>
+ return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','bottom','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Уведомления" onPress={()=>setSelected('notifications')} style={{padding:8}}><Bell color={gold} size={23}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Открыть меню" onPress={()=>setDrawerOpen(true)} style={{width:48,height:48,borderRadius:14,backgroundColor:gold,justifyContent:'center',alignItems:'center'}}><Menu color={charcoal} size={28}/></Pressable></View>
  {offline&&<View style={{paddingHorizontal:16,paddingVertical:6}}><Txt theme={theme} muted size={12}>Нет связи · сохранённые данные</Txt></View>}
  <Animated.View key={selected} entering={reducedMotion?undefined:FadeInDown.duration(220)} style={{flex:1}}>
  {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured}/>}
+ {selected==='notifications'&&<NotificationCenter profile={profile} delivery={delivery}/>}
  {selected==='account'&&<AccountScreen profile={profile} onProfile={setProfile} restoring={restoring}/>}
  {selected==='books'&&<Books books={catalog.books} theme={theme} favorites={prefs.favorites} purchase={item=>void purchase(item)} toggle={id=>setPrefs(p=>({...p,favorites:p.favorites.includes(id)?p.favorites.filter(x=>x!==id):[...p.favorites,id]}))}/>}
  {selected==='music'&&<FlatList data={catalog.tracks} keyExtractor={e=>e.id} contentContainerStyle={styles.content} ListHeaderComponent={<View style={{gap:14,marginBottom:14}}><Heading theme={theme} title={'Музыка'} sub={'Авторские композиции'}/><View style={styles.hero}><Art url={track?.image} style={{width:166,height:166,alignSelf:'center'}}/><Text style={{color:'white',fontFamily:font.bold,fontSize:18,textAlign:'center'}}>{track?.name||'Выбери композицию'}</Text><Slider value={status.currentTime||0} minimumValue={0} maximumValue={status.duration||1} onSlidingComplete={v=>void player.seekTo(v)} disabled={!track||!status.duration} minimumTrackTintColor={gold} maximumTrackTintColor="#555" thumbTintColor={gold}/><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={styles.time}>{clock(status.currentTime)}</Text><Text style={styles.time}>{clock(status.duration)}</Text></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={'Предыдущий'} onPress={()=>navigateTrack(-1)}><SkipBack color={gold}/></Pressable><Pressable accessibilityLabel={playing?'Пауза':'Играть'} onPress={togglePlay} disabled={!track} style={styles.play}>{playing?<Pause color={charcoal}/>:<Play color={charcoal}/>}</Pressable><Pressable accessibilityLabel={'Следующий'} onPress={()=>navigateTrack(1)}><SkipForward color={gold}/></Pressable></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={'Случайный порядок'} accessibilityState={{selected:shuffle}} onPress={()=>setShuffle(x=>!x)} style={{padding:12}}><Shuffle color={shuffle?gold:'#AAA'}/></Pressable><Pressable accessibilityLabel={'Повтор'} onPress={()=>setRepeat(x=>(x+1)%3)} style={styles.row}><Repeat color={repeat?gold:'#AAA'}/><Text style={styles.time}>{repeat===1?'1':repeat===2?'∞':'—'}</Text></Pressable></View></View><Action label={'Открыть аудиофайл'} theme={theme} secondary onPress={()=>void chooseFile()}/></View>}
@@ -119,13 +122,13 @@ function Shell(){
  {selected==='contacts'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Контакты" sub="Официальные ресурсы"/>{catalog.author.links.length===0?<Empty theme={theme}>Контакты пока не добавлены.</Empty>:catalog.author.links.map((link,i)=><Card key={i} theme={theme}><Action theme={theme} label={link.label} secondary onPress={()=>void open(link.url)}/></Card>)}</ScrollView>}
  </Animated.View>
  {selected!=='music'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('music')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
- <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
+ <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
  </SafeAreaView>;
 }
 export default function App(){
  const [loaded,error]=useFonts({...fonts,...vasekFonts});
  const [intro,setIntro]=useState(true);
  if(!loaded&&!error)return null;
- return <SafeAreaProvider>{intro?<Intro done={()=>setIntro(false)}/>:<Shell/>}</SafeAreaProvider>;
+ return <SafeAreaProvider>{intro?<Intro done={()=>setIntro(false)}/>:<><Shell/><PermissionIntro/></>}</SafeAreaProvider>;
 }
 const styles=StyleSheet.create({content:{padding:16,gap:12,paddingBottom:24},card:{borderRadius:19,padding:15,borderWidth:1,gap:10},header:{paddingHorizontal:16,paddingVertical:9,flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:StyleSheet.hairlineWidth},row:{flexDirection:'row',alignItems:'center',gap:12,flexWrap:'wrap'},action:{paddingHorizontal:14,paddingVertical:12,borderRadius:12,borderWidth:1,minHeight:44,justifyContent:'center'},hero:{backgroundColor:charcoal,padding:18,borderRadius:22,gap:10},search:{flexDirection:'row',alignItems:'center',borderRadius:14,borderWidth:1,paddingHorizontal:12,minHeight:50,gap:8},time:{color:'#D0D0D0',fontFamily:font.medium,fontSize:12},play:{width:56,height:56,borderRadius:28,backgroundColor:gold,alignItems:'center',justifyContent:'center'},mini:{marginHorizontal:12,padding:12,borderRadius:14,borderWidth:1,flexDirection:'row',alignItems:'center',gap:12}});
