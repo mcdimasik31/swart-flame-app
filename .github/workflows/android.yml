@@ -1,0 +1,68 @@
+name: Android — проверка и APK
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - run: gradle --no-daemon :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Swart-Flame-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+  signed-release:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: verify
+    runs-on: ubuntu-latest
+    env:
+      SF_STORE_PASSWORD: ${{ secrets.SF_STORE_PASSWORD }}
+      SF_KEY_ALIAS: ${{ secrets.SF_KEY_ALIAS }}
+      SF_KEY_PASSWORD: ${{ secrets.SF_KEY_PASSWORD }}
+      SF_KEYSTORE_BASE64: ${{ secrets.SF_KEYSTORE_BASE64 }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.13'
+      - run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Подготовка ключа
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SF_KEYSTORE_BASE64:?Добавьте постоянный ключ в Secrets}"
+          umask 077
+          printf '%s' "$SF_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/swart-flame.p12"
+          echo "SF_KEYSTORE=$RUNNER_TEMP/swart-flame.p12" >> "$GITHUB_ENV"
+      - run: gradle --no-daemon :app:assembleRelease :app:bundleRelease
+      - name: Проверка подписи APK
+        run: |
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/release/app-release.apk
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/Swart-Flame-1.0.0.apk
+          cp app/build/outputs/bundle/release/app-release.aab dist/Swart-Flame-1.0.0.aab
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Swart-Flame-1.0.0-signed
+          path: dist/*
+          if-no-files-found: error
+      - if: always()
+        run: rm -f "$RUNNER_TEMP/swart-flame.p12"
