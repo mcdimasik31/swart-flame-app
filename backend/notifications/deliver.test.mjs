@@ -8,3 +8,5 @@ test('fallback after 30 minutes without acknowledgment',()=>assert.equal(shouldE
 test('known push failure uses email',()=>assert.equal(shouldEmail({...n,push_state:'failed'},now),true));
 test('opt-out or acknowledged prevents email',()=>{assert.equal(shouldEmail({...n,email:null,push_state:'failed'},now),false);assert.equal(shouldEmail({...n,acknowledged_at:'yes',push_state:'failed'},now),false);});
 test('recent attempt waits and push is generic',()=>{assert.equal(shouldEmail({...n,push_state:'failed',email_attempt_at:'2026-12-05T11:59:00Z'},now),false);assert.equal(pushPayload({...n,body:'private'}).data.notificationId,'id');assert.ok(!pushPayload({...n,body:'private'}).body.includes('private'));});
+
+test('already sent email never repeats',()=>assert.equal(shouldEmail({...n,push_state:'failed',email_sent_at:'2026-12-05T11:50:00Z'},now),false));

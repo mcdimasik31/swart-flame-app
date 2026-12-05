@@ -67,7 +67,7 @@ create or replace function public.sf_delivery_batch(p_limit int default 100)
  language sql stable security definer set search_path='' as $$
  select n.id,n.kind,n.title,n.body,n.created_at,n.acknowledged_at,n.push_state,n.push_ticket,n.push_at,n.push_token,
  (select d.token from public.sf_devices d where d.user_id=n.user_id order by d.updated_at desc limit 1),
- case when pref.email_fallback and u.email_confirmed_at is not null then u.email else null end,n.email_attempt_at
+ case when n.email_sent_at is null and pref.email_fallback and u.email_confirmed_at is not null then u.email else null end,n.email_attempt_at
  from public.sf_notices n join auth.users u on u.id=n.user_id left join public.sf_notification_preferences pref on pref.user_id=n.user_id
  where n.created_at>now()-interval '7 days' and n.acknowledged_at is null and (
  n.push_state='queued' or (n.push_state='sent' and n.push_ticket is not null and n.push_at<now()-interval '15 minutes')

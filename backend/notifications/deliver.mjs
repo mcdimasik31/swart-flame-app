@@ -1,6 +1,6 @@
 import {pathToFileURL} from 'node:url';
 export function shouldEmail(n,now=Date.now()){
- return !!n.email&&!n.acknowledged_at&&(n.push_state==='failed'||now-Date.parse(n.created_at)>=30*60*1000)&&(!n.email_attempt_at||now-Date.parse(n.email_attempt_at)>=15*60*1000);
+ return !!n.email&&!n.email_sent_at&&!n.acknowledged_at&&(n.push_state==='failed'||now-Date.parse(n.created_at)>=30*60*1000)&&(!n.email_attempt_at||now-Date.parse(n.email_attempt_at)>=15*60*1000);
 }
 export function pushPayload(n){
  return {to:n.device_token,title:'Swart Flame',body:'У вас новое уведомление в приложении.',channelId:n.kind,sound:'default',data:{notificationId:n.id},ttl:1800};
