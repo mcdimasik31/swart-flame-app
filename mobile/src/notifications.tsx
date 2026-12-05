@@ -46,8 +46,8 @@ export function PermissionIntro(){
  </Modal>;
 }
 async function rpc(name:string,body:Record<string,unknown>){return authorized('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(body)});}
-async function ack(data:Record<string,unknown>){
- const id=data.notificationId;
+async function ack(data:Record<string,unknown>|undefined){
+ const id=data?.notificationId;
  if(typeof id==='string'&&z.string().uuid().safeParse(id).success)await rpc('sf_ack_notice',{p_id:id});
 }
 export function useNotificationDelivery(profile:Profile|null){
