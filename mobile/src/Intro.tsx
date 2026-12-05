@@ -11,11 +11,13 @@ export default function Intro({done}:{done:()=>void}){
  const fade=useRef(new Animated.Value(1)).current;
  const callback=useRef(done);callback.current=done;
  const name='Swart Flame',version='Версия: '+(Constants.expoConfig?.version??'1.0.0');
- const [typed,setTyped]=useState(0);
+ const [typed,setTyped]=useState(0),[imageReady,setImageReady]=useState(false);
+ useEffect(()=>{const t=setTimeout(()=>setImageReady(true),1600);return()=>clearTimeout(t);},[]);
  const total=name.length+version.length;
  // The image occupies a fixed responsive rectangle; no zoom, crop or distortion.
  const size=Math.max(80,Math.min(width-40,height*.56,420));
  useEffect(()=>{
+  if(!imageReady)return;
   let live=true,timer:ReturnType<typeof setTimeout>|undefined;
   const step=(i:number)=>{
    if(!live)return;setTyped(i);
@@ -28,9 +30,9 @@ export default function Intro({done}:{done:()=>void}){
    timer=setTimeout(()=>step(1),200);
   });});
   return()=>{live=false;cancelAnimationFrame(frame);if(timer)clearTimeout(timer);fade.stopAnimation();};
- },[reduced,total,name.length,fade]);
+ },[reduced,total,name.length,fade,imageReady]);
  return <View style={styles.root}><Animated.View style={[styles.center,{opacity:fade}]}>
-  <Image source={require('../assets/brand.png')} contentFit="contain" style={{width:size,height:size}}/>
+  <Image source={require('../assets/brand.png')} contentFit="contain" onLoadEnd={()=>setImageReady(true)} style={{width:size,height:size}}/>
   <Animated.Text style={[styles.name,{fontFamily:font.bold}]}>{name.slice(0,typed)}</Animated.Text>
   <Animated.Text style={styles.version}>{version.slice(0,Math.max(0,typed-name.length))}</Animated.Text>
  </Animated.View></View>;

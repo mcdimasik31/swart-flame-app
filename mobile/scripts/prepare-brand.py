@@ -46,3 +46,6 @@ if fontfile.exists():
 else:
     module.write_text("export const brandFontFamily:string|null=null;\nexport const brandFonts:Record<string,number>={};\n",encoding='utf-8')
     print('Font: Montserrat fallback (Suplexmentary.ttf not uploaded)')
+
+# Android requires a starting window; a transparent icon avoids a second visible logo.
+Image.new('RGBA',(96,96),(0,0,0,0)).save(assets/'splash-blank.png')

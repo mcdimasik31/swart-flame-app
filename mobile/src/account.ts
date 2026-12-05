@@ -2,9 +2,12 @@ import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import {z} from 'zod';
 import {safeHttps} from './catalogSchema';
+import {ApiError,ConnectionError,parseApiError,friendlyError} from './authErrors';
+import {normalizePhone} from './phone';
+export {friendlyError,normalizePhone};
 const extra=Constants.expoConfig?.extra;
-const base=String(extra?.supabaseUrl??'').replace(/\/+$/,'');
-const key=String(extra?.supabaseKey??'');
+const base=String(extra?.supabaseUrl??'').trim().replace(/\/+$/,'');
+const key=String(extra?.supabaseKey??'').trim();
 export const accountConfigured=safeHttps(base)&&!!key;
 const storage='sf.refresh.v1';
 const profileSchema=z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator'])});
@@ -14,15 +17,19 @@ type Session=z.infer<typeof sessionSchema>;
 let session:Session|null=null;
 let refreshJob:Promise<Session|null>|null=null;
 let epoch=0;
-class ApiError extends Error{constructor(public status:number){super('API '+status);}}
 async function api(path:string,options:RequestInit={},token?:string):Promise<unknown>{
  if(!accountConfigured)throw new Error('Сервис аккаунтов ещё не подключён.');
- const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),12000);
+ const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),25000);
  try{
- const response=await fetch(base+path,{...options,signal:ctrl.signal,redirect:'error',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});
- if(!response.ok)throw new ApiError(response.status);
+ let response:Response;
+ try{response=await fetch(base+path,{...options,signal:ctrl.signal,redirect:'error',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});}
+ catch{throw new ConnectionError(ctrl.signal.aborted?'timeout':'network');}
  if(response.status===204)return null;
- const text=await response.text();return text?JSON.parse(text):null;
+ const text=await response.text();
+ let data:unknown=null;
+ if(text){try{data=JSON.parse(text);}catch{if(response.ok)throw new Error('Invalid API response');}}
+ if(!response.ok)throw parseApiError(response.status,data,path.split('?')[0].split('/').pop()??'');
+ return data;
  }finally{clearTimeout(timeout);}
 }
 async function remember(s:Session,expected:number){if(epoch!==expected)throw new Error('Сессия изменена');await SecureStore.setItemAsync(storage,s.refresh_token);if(epoch!==expected){await SecureStore.deleteItemAsync(storage);throw new Error('Сессия изменена');}session=s;return s;}
@@ -75,18 +82,9 @@ export async function readMaxPosts():Promise<MaxPost[]>{
  if(!accountConfigured)return [];
  return z.array(postSchema).parse(await api('/rest/v1/sf_max_posts?select=id,body,published_at,url&order=published_at.desc&limit=50'));
 }
-export function friendlyError(e:unknown){
- if(e instanceof ApiError){if(e.status===429)return 'Слишком много попыток. Попробуйте позже.';if(e.status===400||e.status===401)return 'Проверьте данные для входа и подтверждение почты.';if(e.status===403)return 'Доступ запрещён.';}
- return 'Не удалось выполнить запрос. Проверьте подключение и повторите.';
-}
-
-export function normalizePhone(value:string){
- const p=value.trim().replace(/[\s()-]/g,'');
- return /^\+[1-9]\d{7,14}$/.test(p)?p:null;
-}
 export async function readAccountPhone(){
  const data=z.object({phone:z.string().nullable().optional(),phone_confirmed_at:z.string().nullable().optional(),user_metadata:z.object({registration_phone:z.string().optional()}).optional()}).parse(await authorized('/auth/v1/user'));
- return {phone:data.phone_confirmed_at?data.phone??'':'',pending:data.user_metadata?.registration_phone??''};
+ return {phone:data.phone_confirmed_at&&data.phone?('+'+data.phone.replace(/^\+/,'')):'',pending:data.user_metadata?.registration_phone??''};
 }
 export async function requestPhoneCode(phone:string){
  if(!normalizePhone(phone))throw new Error('Некорректный номер');
