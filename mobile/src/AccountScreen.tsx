@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {ActivityIndicator,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
-import {ShieldCheck,UserRound,Percent,Mail,Lock,Eye,EyeOff,LogOut} from 'lucide-react-native';
-import {accountConfigured,Profile,register,login,logout,friendlyError,resendConfirmation} from './account';
+import {ShieldCheck,UserRound,Percent,Mail,Lock,Eye,EyeOff,LogOut,Flame,Shield,Star,Crown,BookOpen,Music,CalendarDays,Settings} from 'lucide-react-native';
+import {accountConfigured,Profile,register,login,logout,friendlyError,resendConfirmation,readProfileDetails,setAvatar,ProfileDetails} from './account';
 import {ApiError} from './authErrors';
 import {useToast} from './Toast';
 import {charcoal,gold,font} from './theme';
@@ -9,8 +9,12 @@ export function Badge({profile}:{profile:Profile}){
  const creator=profile.role==='creator';
  return <View style={[s.badge,{borderColor:creator?gold:'#747474'}]}><ShieldCheck color={gold} size={19}/><Text style={s.badgeText}>{creator?'Творитель вселенной':'Гражданин вселенной'}</Text></View>;
 }
-export default function AccountScreen({profile,onProfile,restoring}:{profile:Profile|null;onProfile:(p:Profile|null)=>void;restoring:boolean}){
+export default function AccountScreen({profile,onProfile,restoring,onStudio,onSettings}:{profile:Profile|null;onProfile:(p:Profile|null)=>void;restoring:boolean;onStudio:()=>void;onSettings:()=>void}){
  const [mode,setMode]=useState<'login'|'register'>('login'),[email,setEmail]=useState(''),[name,setName]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[showPassword,setShowPassword]=useState(false),[remaining,setRemaining]=useState(0);
+ const [details,setDetails]=useState<ProfileDetails|null>(null),[avatarBusy,setAvatarBusy]=useState(false);
+ useEffect(()=>{let active=true;setDetails(null);if(profile)void readProfileDetails().then(v=>{if(active)setDetails(v);}).catch(()=>{});return()=>{active=false;};},[profile?.id]);
+ const avatars={flame:Flame,shield:Shield,star:Star,crown:Crown,book:BookOpen,music:Music};
+ const Avatar=avatars[details?.avatar??'flame'];
  const lastSent=useRef(0),working=useRef(false),toast=useToast();
  useEffect(()=>{const t=setInterval(()=>setRemaining(Math.max(0,Math.ceil((lastSent.current-Date.now())/1000))),1000);return()=>clearInterval(t);},[]);
  const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
@@ -29,7 +33,10 @@ export default function AccountScreen({profile,onProfile,restoring}:{profile:Pro
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
  <Text style={s.heading}>Личный кабинет</Text>
  {restoring?<ActivityIndicator color={gold}/>:profile?<View style={s.card}>
- <View style={s.avatar}><UserRound color={gold} size={36}/></View><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
+ <View style={s.avatar}><Avatar color={gold} size={36}/></View><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
+ {details&&<><View style={{flexDirection:'row',gap:8,flexWrap:'wrap',justifyContent:'center'}}>{(Object.keys(avatars) as ProfileDetails['avatar'][]).map(a=>{const Icon=avatars[a];return <Pressable key={a} accessibilityLabel={'Аватар '+({flame:'Пламя',shield:'Щит',star:'Звезда',crown:'Корона',book:'Книга',music:'Музыка'}[a])} accessibilityState={{selected:details.avatar===a}} disabled={avatarBusy} onPress={()=>{setAvatarBusy(true);void setAvatar(a).then(()=>{setDetails(d=>d?{...d,avatar:a}:d);toast({kind:'success',title:'Аватар сохранён'});}).catch(e=>toast({kind:'error',title:'Не удалось сохранить аватар',body:friendlyError(e)})).finally(()=>setAvatarBusy(false));}} style={{padding:11,borderRadius:12,backgroundColor:details.avatar===a?gold:'#333'}}><Icon color={details.avatar===a?charcoal:gold} size={21}/></Pressable>;})}</View><View style={s.badge}><CalendarDays color={gold} size={20}/><View style={{flex:1,gap:5}}><Text style={s.badgeText}>В вселенной с {new Date(details.created_at).toLocaleDateString('ru-RU')}</Text><Text style={s.muted}>Дней посещения: {details.visits} · {details.email_verified?'Почта подтверждена':'Почта не подтверждена'}</Text></View></View></>}
+ {profile.role==='creator'&&<Pressable onPress={onStudio} style={s.button}><Text style={s.buttonText}>Студия творителя</Text></Pressable>}
+ <Pressable onPress={onSettings} style={s.secondary}><Settings color={gold} size={19}/><Text style={s.badgeText}>Настройки оформления</Text></Pressable>
  <View style={s.badge}><Percent color={gold} size={20}/><Text style={s.badgeText}>Скидка 10% на товары Swart Flame</Text></View>
  <Text style={s.muted}>Цена со скидкой подтверждается сервером. Внешние магазины должны поддерживать эту скидку отдельно.</Text>
  <Pressable disabled={busy} style={s.secondary} onPress={()=>{if(working.current)return;working.current=true;setBusy(true);void logout().then(()=>{onProfile(null);setMode('login');setPassword('');setMessage('');toast({kind:'info',title:'Вы вышли из аккаунта'});}).catch(fail).finally(()=>{working.current=false;setBusy(false);});}}><LogOut color={gold} size={19}/><Text style={s.badgeText}>Выйти</Text></Pressable>

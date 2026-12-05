@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Animated,Easing,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
-import {Home,BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw} from 'lucide-react-native';
+import {Home,BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw,Settings} from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {gold,charcoal,darkTheme,font} from './theme';
 import {DOCK_HEIGHT,dockBottomInset} from './dockGeometry';
@@ -17,6 +17,7 @@ export const sections=[
  {id:'music',label:'Музыка',Icon:Music},
  {id:'creator',label:'Создатель',Icon:UserRound},
  {id:'contacts',label:'Контакты',Icon:Contact},
+ {id:'settings',label:'Настройки',Icon:Settings},
 ] as const;
 export type Section=typeof sections[number]['id'];
 const brand=require('../assets/brand.png');

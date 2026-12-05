@@ -7,11 +7,11 @@ import * as Haptics from 'expo-haptics';
 import {font,gold,charcoal} from './theme';
 import {sections,Section} from './SideDrawer';
 import {DOCK_HEIGHT,ORB_SIZE,ORB_TOP,LABEL_TOP,dockPath,dockBottomInset} from './dockGeometry';
-type Screen=Section|'account'|'notifications'|'events'|'bonuses';
+type Screen=Section|'account'|'notifications'|'events'|'bonuses'|'studio'|'player';
 export default function BottomMenu({selected,opened,onOpen}:{selected:Screen;opened:boolean;onOpen:()=>void}){
  const [width,setWidth]=useState(0),{bottom}=useSafeAreaInsets();
  const h=DOCK_HEIGHT+dockBottomInset(bottom,Platform.OS==='android');
- const label=selected==='account'?'Личный кабинет':selected==='notifications'?'Уведомления':selected==='events'?'События':selected==='bonuses'?'Бонусы за вход':sections.find(s=>s.id===selected)?.label??'Главная';
+ const label=selected==='account'?'Личный кабинет':selected==='notifications'?'Уведомления':selected==='events'?'События':selected==='bonuses'?'Бонусы за вход':selected==='studio'?'Студия творителя':selected==='player'?'Плеер':sections.find(s=>s.id===selected)?.label??'Главная';
  return <View style={[s.root,{height:h}]} onLayout={e=>setWidth(e.nativeEvent.layout.width)}>
  <View pointerEvents="none" style={[StyleSheet.absoluteFill,{top:60,backgroundColor:'#000'}]}/>
  {width>120&&<View pointerEvents="none" style={StyleSheet.absoluteFill}><Svg width={width} height={h}><Path d={dockPath(width,h)} fill="#000"/></Svg></View>}

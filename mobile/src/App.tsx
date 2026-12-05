@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState,useCallback} from 'react';
-import {ActivityIndicator,Alert,AppState,BackHandler,FlatList,Linking,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,AppState,BackHandler,FlatList,Linking,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,Switch} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {useFonts} from 'expo-font';
 import {Image} from 'expo-image';
@@ -8,7 +8,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import {useAudioPlayer,useAudioPlayerStatus,setAudioModeAsync} from 'expo-audio';
 import Slider from '@react-native-community/slider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Heart,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,UserRound,Bell} from 'lucide-react-native';
+import {Heart,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,UserRound,Bell,Maximize2,Minimize2,Music,Plus,Check} from 'lucide-react-native';
 import Animated,{FadeInDown} from 'react-native-reanimated';
 import {fonts} from './fonts';
 import Intro from './Intro';
@@ -17,28 +17,30 @@ import HomeScreen,{EventsScreen} from './HomeScreen';
 import BonusScreen from './BonusScreen';
 import type {Banner} from './BannerCarousel';
 import AccountScreen from './AccountScreen';
+import StudioScreen from './StudioScreen';
+import Snow from './Season';
 import {ToastProvider,useToast} from './Toast';
-import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth} from './account';
+import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth,readStudioPosts,StudioPost} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
-import {font,gold,charcoal,darkTheme,Theme} from './theme';
+import {font,gold,charcoal,darkTheme,Theme,design} from './theme';
 import SideDrawer,{Section} from './SideDrawer';
 import BottomMenu from './BottomMenu';
 import {Catalog,Entry,initialCatalog,readCache,fetchCatalog,configured,safeHttps,title,body} from './catalog';
 
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
 const brand=require('../assets/brand.png');
-type Prefs={favorites:string[]};
-const defaults:Prefs={favorites:[]};
+type Prefs={favorites:string[];playlist:string[];snow:boolean};
+const defaults:Prefs={favorites:[],playlist:[],snow:true};
 const PREF='sf.settings.v1';
 function cleanPrefs(value:unknown):Prefs {
  const p=value as Partial<Prefs>|null;
- return {favorites:Array.isArray(p?.favorites)?p.favorites.filter((x):x is string=>typeof x==='string'):[]};
+ return {favorites:Array.isArray(p?.favorites)?p.favorites.filter((x):x is string=>typeof x==='string'):[],playlist:Array.isArray(p?.playlist)?p.playlist.filter((x):x is string=>typeof x==='string'):[],snow:p?.snow!==false};
 }
 function Txt({children,theme,size=14,bold=false,muted=false,style}:{children:React.ReactNode;theme:Theme;size?:number;bold?:boolean;muted?:boolean;style?:any}){
  return <Text style={[{color:muted?theme.muted:theme.text,fontFamily:bold?font.bold:font.regular,fontSize:size,lineHeight:Math.ceil(size*1.45)},style]}>{children}</Text>;
 }
 function Card({theme,children,style}:{theme:Theme;children:React.ReactNode;style?:any}){
- return <View style={[styles.card,{backgroundColor:theme.surface,borderColor:theme.line},style]}>{children}</View>;
+ const reduced=useReducedMotion();return <Animated.View entering={reduced?undefined:FadeInDown.duration(180)} style={[styles.card,{backgroundColor:theme.surface,borderColor:theme.line},style]}>{children}</Animated.View>;
 }
 function Action({label,onPress,secondary=false,theme,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;theme:Theme;disabled?:boolean}){
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({pressed})=>[styles.action,{backgroundColor:secondary?theme.surface:gold,borderColor:secondary?theme.line:gold,opacity:disabled?0.4:pressed?0.7:1}]}><Text style={{fontFamily:font.semi,fontSize:13,color:secondary?theme.text:charcoal,textAlign:'center'}}>{label}</Text></Pressable>;
@@ -76,10 +78,10 @@ function Shell(){
  const toast=useToast();
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false);
  const [catalog,setCatalog]=useState(initialCatalog),[refreshing,setRefreshing]=useState(false),[offline,setOffline]=useState(false);
- const [selected,setSelected]=useState<Section|'account'|'notifications'|'events'|'bonuses'>('home');
+ const [selected,setSelected]=useState<Section|'account'|'notifications'|'events'|'bonuses'|'studio'|'player'>('home');
  const [drawerOpen,setDrawerOpen]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null),[restoring,setRestoring]=useState(accountConfigured);
- const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]);
+ const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]),[studioPosts,setStudioPosts]=useState<StudioPost[]>([]);
  const delivery=useNotificationDelivery(profile);
  const [banners,setBanners]=useState<Banner[]>([]),[visits,setVisits]=useState<VisitMonth|null>(null),[visitBusy,setVisitBusy]=useState(false),[visitError,setVisitError]=useState(false);
  const visitJob=useRef(0);
@@ -88,13 +90,14 @@ function Shell(){
  useEffect(()=>{let active=true;void restoreProfile().then(p=>{if(active)setProfile(p);}).catch(()=>{}).finally(()=>{if(active)setRestoring(false);});return()=>{active=false;};},[]);
  const theme=darkTheme;
  const reducedMotion=useReducedMotion();
+ const [playlistOnly,setPlaylistOnly]=useState(false);
  const [track,setTrack]=useState<Track|null>(null),[queue,setQueue]=useState<Track[]>([]),[shuffle,setShuffle]=useState(false),[repeat,setRepeat]=useState(0);
  const player=useAudioPlayer(null,{updateInterval:400});const status=useAudioPlayerStatus(player);
  const busy=useRef(false),mounted=useRef(true);
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{let active=true;AsyncStorage.getItem(PREF).then(v=>{if(active&&v)setPrefs(cleanPrefs(JSON.parse(v)));}).catch(()=>{}).finally(()=>{if(active)setReady(true);});return()=>{active=false;};},[]);
  useEffect(()=>{if(ready)void AsyncStorage.setItem(PREF,JSON.stringify(prefs)).catch(()=>{});},[prefs,ready]);
- const refresh=useCallback(async()=>{if((!configured&&!accountConfigured)||busy.current)return;busy.current=true;setRefreshing(true);try{const jobs:Promise<void>[]=[];if(configured)jobs.push(fetchCatalog().then(data=>{if(mounted.current)setCatalog(data);}));if(accountConfigured){jobs.push(readMaxPosts().then(data=>{if(mounted.current)setMaxPosts(data);}));jobs.push(readBannerImages().then(data=>{if(mounted.current)setBanners(data);}).catch(()=>{}));}const results=await Promise.allSettled(jobs);if(mounted.current)setOffline(results.some(r=>r.status==='rejected'));}catch{if(mounted.current)setOffline(true);}finally{busy.current=false;if(mounted.current)setRefreshing(false);}},[]);
+ const refresh=useCallback(async()=>{if((!configured&&!accountConfigured)||busy.current)return;busy.current=true;setRefreshing(true);try{const jobs:Promise<void>[]=[];if(configured)jobs.push(fetchCatalog().then(data=>{if(mounted.current)setCatalog(data);}));if(accountConfigured){jobs.push(readMaxPosts().then(data=>{if(mounted.current)setMaxPosts(data);}));jobs.push(readBannerImages().then(data=>{if(mounted.current)setBanners(data);}).catch(()=>{}));jobs.push(readStudioPosts().then(data=>{if(mounted.current)setStudioPosts(data);}).catch(()=>{}));}const results=await Promise.allSettled(jobs);if(mounted.current)setOffline(results.some(r=>r.status==='rejected'));}catch{if(mounted.current)setOffline(true);}finally{busy.current=false;if(mounted.current)setRefreshing(false);}},[]);
  useEffect(()=>{let active=true;void readCache().then(c=>{if(active){setCatalog(c);void refresh();}});return()=>{active=false;};},[refresh]);
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();},[refresh]);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(drawerOpen){setDrawerOpen(false);return true;}if(selected!=='home'){setSelected('home');return true;}return false;});return()=>sub.remove();},[selected,drawerOpen]);
@@ -104,6 +107,7 @@ function Shell(){
  useEffect(()=>{if(status.didJustFinish&&repeat!==1)navigateTrack(1,true);},[status.didJustFinish]);
  const chooseFile=async()=>{try{const result=await DocumentPicker.getDocumentAsync({type:'audio/*',copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];const next={id:'local:'+a.uri,name:a.name,uri:a.uri};await play(next,[next]);}}catch{toast({kind:'error',title:'Не удалось открыть аудиофайл'});}};
  const tracks=catalog.tracks.filter(e=>safeHttps(e.audio)).map(e=>({id:e.id,name:title(e),uri:e.audio,image:e.image}));
+ const visibleTracks=playlistOnly?tracks.filter(t=>prefs.playlist.includes(t.id)):tracks;
  const playing=status.playing;
  const togglePlay=()=>{if(!track)return;if(playing)player.pause();else player.play();};
 
@@ -117,14 +121,17 @@ function Shell(){
  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Уведомления" onPress={()=>setSelected('notifications')} style={{padding:8}}><Bell color={gold} size={23}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable></View>
  {offline&&<View style={{paddingHorizontal:16,paddingVertical:6}}><Txt theme={theme} muted size={12}>Нет связи · сохранённые данные</Txt></View>}
  <Animated.View key={selected} entering={reducedMotion?undefined:FadeInDown.duration(220)} style={{flex:1}}>
- {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured} banners={banners} onEvents={()=>setSelected('events')} onBonuses={()=>setSelected('bonuses')}/>}
- {selected==='events'&&<EventsScreen catalog={catalog}/>}
+ {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} studioPosts={studioPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured} banners={banners} onEvents={()=>setSelected('events')} onBonuses={()=>setSelected('bonuses')}/>}
+ {selected==='events'&&<EventsScreen catalog={catalog} studioPosts={studioPosts}/>}
  {selected==='bonuses'&&<BonusScreen profile={profile} data={visits} busy={visitBusy} error={visitError} onLogin={()=>setSelected('account')} onRefresh={()=>void checkVisit()}/>}
  {selected==='notifications'&&<NotificationCenter profile={profile} delivery={delivery} onLogin={()=>setSelected('account')}/>}
- {selected==='account'&&<AccountScreen profile={profile} onProfile={setProfile} restoring={restoring}/>}
+ {selected==='account'&&<AccountScreen profile={profile} onProfile={setProfile} restoring={restoring} onStudio={()=>setSelected('studio')} onSettings={()=>setSelected('settings')}/>}
+ {selected==='studio'&&<StudioScreen profile={profile} onChange={()=>void refresh()}/>}
+ {selected==='settings'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Настройки" sub="Оформление и уведомления"/><Card theme={theme}><View style={styles.row}><View style={{flex:1}}><Txt theme={theme} bold>Зимнее оформление</Txt><Txt theme={theme} muted size={12}>Лёгкий снег на главной в декабре, январе и феврале</Txt></View><Switch value={prefs.snow} onValueChange={snow=>setPrefs(p=>({...p,snow}))} trackColor={{false:'#555',true:'#78601A'}} thumbColor={prefs.snow?gold:'#AAA'}/></View><Action label="Настройки уведомлений" theme={theme} secondary onPress={()=>setSelected('notifications')}/></Card></ScrollView>}
+ {selected==='player'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Сейчас играет" sub="Музыка Swart Flame"/><Card theme={theme} style={{alignItems:'center',padding:20}}><Art url={track?.image} style={{width:'100%',maxWidth:360,aspectRatio:1}}/><Txt theme={theme} bold size={23} style={{textAlign:'center'}}>{track?.name??'Выбери композицию'}</Txt><Txt theme={theme} muted>Swart Flame</Txt><Slider style={{width:'100%'}} value={status.currentTime||0} minimumValue={0} maximumValue={status.duration||1} onSlidingComplete={v=>void player.seekTo(v)} disabled={!track||!status.duration} minimumTrackTintColor={gold} maximumTrackTintColor="#555" thumbTintColor={gold}/><View style={[styles.row,{width:'100%',justifyContent:'space-between'}]}><Text style={styles.time}>{clock(status.currentTime)}</Text><Text style={styles.time}>{clock(status.duration)}</Text></View><View style={[styles.row,{justifyContent:'center',gap:24}]}><Pressable accessibilityLabel="Предыдущий трек" onPress={()=>navigateTrack(-1)}><SkipBack color={gold} size={29}/></Pressable><Pressable accessibilityLabel={playing?'Пауза':'Играть'} disabled={!track} onPress={togglePlay} style={[styles.play,{width:70,height:70,borderRadius:35}]}>{playing?<Pause color={charcoal} size={30}/>:<Play color={charcoal} size={30}/>}</Pressable><Pressable accessibilityLabel="Следующий трек" onPress={()=>navigateTrack(1)}><SkipForward color={gold} size={29}/></Pressable></View><View style={styles.row}><Pressable accessibilityLabel="Случайный порядок" onPress={()=>setShuffle(x=>!x)} style={{padding:12}}><Shuffle color={shuffle?gold:'#AAA'}/></Pressable><Pressable accessibilityLabel="Повтор" onPress={()=>setRepeat(x=>(x+1)%3)} style={styles.row}><Repeat color={repeat?gold:'#AAA'}/><Text style={styles.time}>{repeat===1?'1':repeat===2?'∞':'—'}</Text></Pressable></View><Action label="Вернуться к композициям" theme={theme} secondary onPress={()=>setSelected('music')}/></Card><Card theme={theme}><Txt theme={theme} bold>Очередь воспроизведения</Txt>{queue.map(t=><Pressable key={t.id} onPress={()=>void play(t,queue)} style={{paddingVertical:12}}><Txt theme={theme} style={{color:track?.id===t.id?gold:'#FFF'}}>{t.name}</Txt></Pressable>)}</Card></ScrollView>}
  {selected==='books'&&<Books books={catalog.books} theme={theme} favorites={prefs.favorites} purchase={item=>void purchase(item)} toggle={id=>setPrefs(p=>({...p,favorites:p.favorites.includes(id)?p.favorites.filter(x=>x!==id):[...p.favorites,id]}))}/>}
- {selected==='music'&&<FlatList data={catalog.tracks} keyExtractor={e=>e.id} contentContainerStyle={styles.content} ListHeaderComponent={<View style={{gap:14,marginBottom:14}}><Heading theme={theme} title={'Музыка'} sub={'Авторские композиции'}/><View style={styles.hero}><Art url={track?.image} style={{width:166,height:166,alignSelf:'center'}}/><Text style={{color:'white',fontFamily:font.bold,fontSize:18,textAlign:'center'}}>{track?.name||'Выбери композицию'}</Text><Slider value={status.currentTime||0} minimumValue={0} maximumValue={status.duration||1} onSlidingComplete={v=>void player.seekTo(v)} disabled={!track||!status.duration} minimumTrackTintColor={gold} maximumTrackTintColor="#555" thumbTintColor={gold}/><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={styles.time}>{clock(status.currentTime)}</Text><Text style={styles.time}>{clock(status.duration)}</Text></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={'Предыдущий'} onPress={()=>navigateTrack(-1)}><SkipBack color={gold}/></Pressable><Pressable accessibilityLabel={playing?'Пауза':'Играть'} onPress={togglePlay} disabled={!track} style={styles.play}>{playing?<Pause color={charcoal}/>:<Play color={charcoal}/>}</Pressable><Pressable accessibilityLabel={'Следующий'} onPress={()=>navigateTrack(1)}><SkipForward color={gold}/></Pressable></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={'Случайный порядок'} accessibilityState={{selected:shuffle}} onPress={()=>setShuffle(x=>!x)} style={{padding:12}}><Shuffle color={shuffle?gold:'#AAA'}/></Pressable><Pressable accessibilityLabel={'Повтор'} onPress={()=>setRepeat(x=>(x+1)%3)} style={styles.row}><Repeat color={repeat?gold:'#AAA'}/><Text style={styles.time}>{repeat===1?'1':repeat===2?'∞':'—'}</Text></Pressable></View></View><Action label={'Открыть аудиофайл'} theme={theme} secondary onPress={()=>void chooseFile()}/></View>}
- ListEmptyComponent={<Empty theme={theme}>{'Авторские треки пока не опубликованы.'}</Empty>} renderItem={({item})=><Card theme={theme}><View style={styles.row}><Art url={item.image} style={{width:56,height:56}}/><View style={{flex:1}}><Txt theme={theme} bold>{title(item)}</Txt><Txt theme={theme} muted size={12}>Swart Flame</Txt></View><Pressable disabled={!safeHttps(item.audio)} accessibilityLabel={'Воспроизвести'} onPress={()=>{const next=tracks.find(x=>x.id===item.id);if(next)void play(next,tracks);}}><Play color={safeHttps(item.audio)?theme.activeText:theme.muted}/></Pressable></View></Card>} ItemSeparatorComponent={()=> <View style={{height:12}}/>}/>}
+ {selected==='music'&&<FlatList data={catalog.tracks.filter(e=>!playlistOnly||prefs.playlist.includes(e.id))} keyExtractor={e=>e.id} contentContainerStyle={styles.content} ListHeaderComponent={<View style={{gap:14,marginBottom:14}}><Heading theme={theme} title={'Музыка'} sub={'Авторские композиции'}/><View style={styles.hero}><Art url={track?.image} style={{width:166,height:166,alignSelf:'center'}}/><Text style={{color:'white',fontFamily:font.bold,fontSize:18,textAlign:'center'}}>{track?.name||'Выбери композицию'}</Text><Slider value={status.currentTime||0} minimumValue={0} maximumValue={status.duration||1} onSlidingComplete={v=>void player.seekTo(v)} disabled={!track||!status.duration} minimumTrackTintColor={gold} maximumTrackTintColor="#555" thumbTintColor={gold}/><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={styles.time}>{clock(status.currentTime)}</Text><Text style={styles.time}>{clock(status.duration)}</Text></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={'Предыдущий'} onPress={()=>navigateTrack(-1)}><SkipBack color={gold}/></Pressable><Pressable accessibilityLabel={playing?'Пауза':'Играть'} onPress={togglePlay} disabled={!track} style={styles.play}>{playing?<Pause color={charcoal}/>:<Play color={charcoal}/>}</Pressable><Pressable accessibilityLabel={'Следующий'} onPress={()=>navigateTrack(1)}><SkipForward color={gold}/></Pressable></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={'Случайный порядок'} accessibilityState={{selected:shuffle}} onPress={()=>setShuffle(x=>!x)} style={{padding:12}}><Shuffle color={shuffle?gold:'#AAA'}/></Pressable><Pressable accessibilityLabel={'Повтор'} onPress={()=>setRepeat(x=>(x+1)%3)} style={styles.row}><Repeat color={repeat?gold:'#AAA'}/><Text style={styles.time}>{repeat===1?'1':repeat===2?'∞':'—'}</Text></Pressable></View></View><Action label='Полноэкранный плеер' theme={theme} secondary onPress={()=>setSelected('player')}/><View style={styles.row}><Action label='Все треки' theme={theme} secondary={playlistOnly} onPress={()=>setPlaylistOnly(false)}/><Action label='Мой плейлист' theme={theme} secondary={!playlistOnly} onPress={()=>setPlaylistOnly(true)}/></View><Action label={'Открыть аудиофайл'} theme={theme} secondary onPress={()=>void chooseFile()}/></View>}
+ ListEmptyComponent={<Empty theme={theme}>{playlistOnly?'Плейлист пуст. Добавляй композиции кнопкой +.':'Авторские треки пока не опубликованы.'}</Empty>} renderItem={({item})=><Card theme={theme}><View style={styles.row}><Art url={item.image} style={{width:56,height:56}}/><View style={{flex:1}}><Txt theme={theme} bold>{title(item)}</Txt><Txt theme={theme} muted size={12}>Swart Flame</Txt></View><Pressable disabled={!safeHttps(item.audio)} accessibilityLabel={'Воспроизвести'} onPress={()=>{const next=visibleTracks.find(x=>x.id===item.id);if(next)void play(next,visibleTracks);}}><Play color={safeHttps(item.audio)?theme.activeText:theme.muted}/></Pressable><Pressable accessibilityLabel={prefs.playlist.includes(item.id)?'Удалить из плейлиста':'Добавить в плейлист'} disabled={!safeHttps(item.audio)} onPress={()=>setPrefs(p=>({...p,playlist:p.playlist.includes(item.id)?p.playlist.filter(x=>x!==item.id):[...p.playlist,item.id]}))} style={{padding:8}}>{prefs.playlist.includes(item.id)?<Check color={gold}/>:<Plus color={gold}/>}</Pressable></View></Card>} ItemSeparatorComponent={()=> <View style={{height:12}}/>}/>}
  {selected==='creator'&&<AuthorScreen catalog={catalog} theme={theme}/>}
  {selected==='merch'&&<ContentScreen heading="Мерч" sub="Фирменная коллекция" entries={catalog.merch} theme={theme} empty="Товары пока не добавлены." action="Купить" purchase={item=>void purchase(item)}/>}
  {selected==='treasure'&&<ContentScreen heading="Казачий клад" sub="Тематический проект" entries={catalog.treasure} theme={theme} empty="Материалы пока не опубликованы." action="Подробнее" purchase={item=>void purchase(item)}/>}
@@ -132,9 +139,10 @@ function Shell(){
  {selected==='game'&&<ContentScreen heading="Игра" sub="Игровые проекты Swart Flame" entries={catalog.game} theme={theme} empty="Информация об игре пока не опубликована." action="Подробнее" purchase={item=>void purchase(item)}/>}
  {selected==='contacts'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Контакты" sub="Официальные ресурсы"/>{catalog.author.links.length===0?<Empty theme={theme}>Контакты пока не добавлены.</Empty>:catalog.author.links.map((link,i)=><Card key={i} theme={theme}><Action theme={theme} label={link.label} secondary onPress={()=>void open(link.url)}/></Card>)}</ScrollView>}
  </Animated.View>
- {selected!=='music'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('music')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
+ {selected==='home'&&<Snow enabled={prefs.snow}/>}
+ {selected!=='music'&&selected!=='player'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('player')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
  <BottomMenu selected={selected} opened={drawerOpen} onOpen={()=>setDrawerOpen(x=>!x)}/>
- <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'||selected==='events'||selected==='bonuses'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
+ <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'||selected==='events'||selected==='bonuses'||selected==='studio'||selected==='player'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
  </SafeAreaView>;
 }
 export default function App(){
@@ -143,4 +151,4 @@ export default function App(){
  if(!loaded&&!error)return null;
  return <SafeAreaProvider>{intro?<Intro done={()=>setIntro(false)}/>:<ToastProvider><Shell/><PermissionIntro/></ToastProvider>}</SafeAreaProvider>;
 }
-const styles=StyleSheet.create({content:{padding:16,gap:12,paddingBottom:24},card:{borderRadius:19,padding:15,borderWidth:1,gap:10},header:{paddingHorizontal:16,paddingVertical:9,flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:StyleSheet.hairlineWidth},row:{flexDirection:'row',alignItems:'center',gap:12,flexWrap:'wrap'},action:{paddingHorizontal:14,paddingVertical:12,borderRadius:12,borderWidth:1,minHeight:44,justifyContent:'center'},hero:{backgroundColor:charcoal,padding:18,borderRadius:22,gap:10},search:{flexDirection:'row',alignItems:'center',borderRadius:14,borderWidth:1,paddingHorizontal:12,minHeight:50,gap:8},time:{color:'#D0D0D0',fontFamily:font.medium,fontSize:12},play:{width:56,height:56,borderRadius:28,backgroundColor:gold,alignItems:'center',justifyContent:'center'},mini:{marginHorizontal:12,padding:12,borderRadius:14,borderWidth:1,flexDirection:'row',alignItems:'center',gap:12}});
+const styles=StyleSheet.create({content:{padding:design.space,gap:design.gap,paddingBottom:24},card:{borderRadius:design.radius,padding:design.space,borderWidth:0,gap:design.gap},header:{paddingHorizontal:16,paddingVertical:9,flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:StyleSheet.hairlineWidth},row:{flexDirection:'row',alignItems:'center',gap:12,flexWrap:'wrap'},action:{paddingHorizontal:14,paddingVertical:12,borderRadius:design.buttonRadius,borderWidth:1,minHeight:design.touch,justifyContent:'center'},hero:{backgroundColor:charcoal,padding:18,borderRadius:22,gap:10},search:{flexDirection:'row',alignItems:'center',borderRadius:14,borderWidth:1,paddingHorizontal:12,minHeight:50,gap:8},time:{color:'#D0D0D0',fontFamily:font.medium,fontSize:12},play:{width:56,height:56,borderRadius:28,backgroundColor:gold,alignItems:'center',justifyContent:'center'},mini:{marginHorizontal:12,padding:12,borderRadius:14,borderWidth:1,flexDirection:'row',alignItems:'center',gap:12}});

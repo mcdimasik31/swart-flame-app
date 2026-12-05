@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 import * as SecureStore from 'expo-secure-store';
 import {z} from 'zod';
+import {fetch as expoFetch} from 'expo/fetch';
 import {safeHttps} from './catalogSchema';
 import {ApiError,ConnectionError,parseApiError,friendlyError} from './authErrors';
 export {friendlyError};
@@ -21,7 +22,7 @@ async function api(path:string,options:RequestInit={},token?:string):Promise<unk
  const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),25000);
  try{
  let response:Response;
- try{response=await fetch(base+path,{...options,signal:ctrl.signal,redirect:'error',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});}
+ try{response=await (path.startsWith('/storage/v1/')?expoFetch:fetch)(base+path,{...options,signal:ctrl.signal,redirect:'error',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});}
  catch{throw new ConnectionError(ctrl.signal.aborted?'timeout':'network');}
  if(response.status===204)return null;
  const text=await response.text();
@@ -81,10 +82,10 @@ export async function readMaxPosts():Promise<MaxPost[]>{
  if(!accountConfigured)return [];
  return z.array(postSchema).parse(await api('/rest/v1/sf_max_posts?select=id,body,published_at,url&order=published_at.desc&limit=50'));
 }
-export async function readBannerImages():Promise<{id:string;url:string}[]>{
+export async function readBannerImages():Promise<{id:string;url:string;name:string}[]>{
  if(!accountConfigured)return [];
  const rows=z.array(z.object({name:z.string(),revision:z.string()})).max(50).parse(await api('/rest/v1/rpc/sf_list_banners',{method:'POST',body:'{}'}));
- return rows.map(r=>({id:r.name+':'+r.revision,url:base+'/storage/v1/object/public/sf-banners/'+encodeURIComponent(r.name)+'?v='+encodeURIComponent(r.revision)}));
+ return rows.map(r=>({id:r.name+':'+r.revision,name:r.name,url:base+'/storage/v1/object/public/sf-banners/'+encodeURIComponent(r.name)+'?v='+encodeURIComponent(r.revision)}));
 }
 const visitSchema=z.object({today:z.string(),month:z.string(),days:z.number().int().min(28).max(31),visited:z.array(z.number().int().min(1).max(31)),reward:z.string().nullable(),eligible:z.boolean(),previous:z.object({month:z.string(),reward:z.string().nullable(),eligible:z.boolean()})});
 export type VisitMonth=z.infer<typeof visitSchema>;
@@ -95,3 +96,25 @@ export async function recordVisit():Promise<VisitMonth>{
 export async function resendConfirmation(email:string){
  await api('/auth/v1/resend',{method:'POST',body:JSON.stringify({type:'signup',email})});
 }
+
+const studioPostSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion','giveaway','tournament','event','book']),title:z.string(),body:z.string(),image:z.string(),published_at:z.string()});
+export type StudioPost=z.infer<typeof studioPostSchema>;
+export async function readStudioPosts():Promise<StudioPost[]>{
+ if(!accountConfigured)return [];
+ return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));
+}
+const detailsSchema=z.object({avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),visits:z.number().int().nonnegative(),email_verified:z.boolean()});
+export type ProfileDetails=z.infer<typeof detailsSchema>;
+export async function readProfileDetails(){return detailsSchema.parse(await authorized('/rest/v1/rpc/sf_profile_details',{method:'POST',body:'{}'}));}
+export async function setAvatar(avatar:ProfileDetails['avatar']){await authorized('/rest/v1/rpc/sf_set_avatar',{method:'POST',body:JSON.stringify({p_avatar:avatar})});}
+async function studioRpc(name:string,data:Record<string,unknown>={}){return authorized('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(data)});}
+export async function studioOverview(){return z.object({users:z.number(),posts:z.number(),banners:z.number(),visits_today:z.number(),reward:z.string().nullable()}).parse(await studioRpc('sf_studio_overview'));}
+export async function saveStudioPost(id:string|null,kind:StudioPost['kind'],title:string,body:string,image:string){return studioRpc('sf_studio_save_post',{p_id:id,p_kind:kind,p_title:title,p_body:body,p_image:image});}
+export async function deleteStudioPost(id:string){await studioRpc('sf_studio_delete_post',{p_id:id});}
+export async function saveReward(month:string,reward:string){await studioRpc('sf_studio_reward',{p_month:month,p_reward:reward});}
+export async function studioNotify(audience:'self'|'all',kind:string,title:string,body:string){return z.number().parse(await studioRpc('sf_studio_notify',{p_audience:audience,p_kind:kind,p_title:title,p_body:body}));}
+export async function uploadBanner(name:string,mime:string,bytes:ArrayBuffer){
+ if(!/^[a-zA-Z0-9_-]{1,90}\.(jpg|jpeg|png|webp)$/.test(name)||bytes.byteLength<1||bytes.byteLength>6*1024*1024)throw new Error('Invalid banner');
+ await authorized('/storage/v1/object/sf-banners/'+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':mime,'x-upsert':'false'},body:bytes});
+}
+export async function deleteBanner(name:string){if(!name||name.includes('/'))throw new Error('Invalid banner name');await authorized('/storage/v1/object/sf-banners',{method:'DELETE',body:JSON.stringify({prefixes:[name]})});}

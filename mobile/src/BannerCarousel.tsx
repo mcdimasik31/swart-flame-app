@@ -3,7 +3,7 @@ import {AppState,ScrollView,View,Text} from 'react-native';
 import {Image} from 'expo-image';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold} from './theme';
-export type Banner={id:string;url:string};
+export type Banner={id:string;url:string;name?:string};
 export default function BannerCarousel({images}:{images:Banner[]}){
  const [width,setWidth]=useState(0),[index,setIndex]=useState(0),[active,setActive]=useState(AppState.currentState==='active');
  const ref=useRef<ScrollView>(null),current=useRef(0),drag=useRef(false);
