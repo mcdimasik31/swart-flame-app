@@ -97,11 +97,11 @@ export async function resendConfirmation(email:string){
  await api('/auth/v1/resend',{method:'POST',body:JSON.stringify({type:'signup',email})});
 }
 
-const studioPostSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion','giveaway','tournament','event','book']),title:z.string(),body:z.string(),image:z.string(),published_at:z.string()});
+const studioPostSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion','giveaway','tournament','event','book']),title:z.string(),body:z.string(),image:z.string(),published_at:z.string(),pinned:z.boolean().default(false),event_at:z.string().nullable().default(null),story_until:z.string().nullable().default(null)});
 export type StudioPost=z.infer<typeof studioPostSchema>;
 export async function readStudioPosts():Promise<StudioPost[]>{
  if(!accountConfigured)return [];
- return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));
+ try{return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at,pinned,event_at,story_until&order=pinned.desc,published_at.desc&limit=100'));}catch(e){if(!(e instanceof ApiError)||e.status!==400)throw e;return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));}
 }
 const detailsSchema=z.object({avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),visits:z.number().int().nonnegative(),email_verified:z.boolean()});
 export type ProfileDetails=z.infer<typeof detailsSchema>;
@@ -118,3 +118,17 @@ export async function uploadBanner(name:string,mime:string,bytes:ArrayBuffer){
  await authorized('/storage/v1/object/sf-banners/'+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':mime,'x-upsert':'false'},body:bytes});
 }
 export async function deleteBanner(name:string){if(!name||name.includes('/'))throw new Error('Invalid banner name');await authorized('/storage/v1/object/sf-banners',{method:'DELETE',body:JSON.stringify({prefixes:[name]})});}
+
+export async function allStudioPosts(){return z.array(studioPostSchema).parse(await studioRpc('sf_studio_posts_all'));}
+export async function saveStudioPostV2(id:string|null,kind:StudioPost['kind'],title:string,body:string,image:string,publish:string|null,pinned:boolean,event:string|null,story:boolean){return studioRpc('sf_studio_save_post_v2',{p_id:id,p_kind:kind,p_title:title,p_body:body,p_image:image,p_publish_at:publish,p_pinned:pinned,p_event_at:event,p_story:story});}
+const metricsSchema=z.object({post_id:z.string().uuid(),likes:z.number().int().nonnegative(),views:z.number().int().nonnegative(),liked:z.boolean()});
+export type FeedMetric=z.infer<typeof metricsSchema>;
+export async function feedMetrics(signedIn:boolean){return z.array(metricsSchema).parse(await (signedIn?studioRpc('sf_feed_metrics'):api('/rest/v1/rpc/sf_feed_metrics',{method:'POST',body:'{}'})));}
+export async function interactPost(id:string,liked:boolean|null,view:boolean){return metricsSchema.parse(await studioRpc('sf_post_interact',{p_post:id,p_liked:liked,p_view:view}));}
+const studioCatalogSchema=z.object({id:z.string().uuid(),section:z.enum(['books','tracks','merch','treasure','tournament','game','events']),title:z.string(),body:z.string(),image:z.string(),read_url:z.string(),buy_url:z.string(),audio:z.string(),updated_at:z.string()});
+export type StudioItem=z.infer<typeof studioCatalogSchema>;
+export async function readStudioCatalog(){if(!accountConfigured)return [];return z.array(studioCatalogSchema).parse(await api('/rest/v1/sf_studio_catalog?select=id,section,title,body,image,read_url,buy_url,audio,updated_at&order=updated_at.desc&limit=1000'));}
+export async function saveCatalogItem(id:string|null,item:Omit<StudioItem,'id'|'updated_at'>){return studioRpc('sf_catalog_save',{p_id:id,p_section:item.section,p_title:item.title,p_body:item.body,p_image:item.image,p_read:item.read_url,p_buy:item.buy_url,p_audio:item.audio});}
+export async function deleteCatalogItem(id:string){await studioRpc('sf_catalog_delete',{p_id:id});}
+export async function studioUsers(query:string){return z.array(z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),created_at:z.string(),visits:z.number()})).parse(await studioRpc('sf_studio_users',{p_query:query}));}
+export async function studioAudit(){return z.array(z.object({id:z.string(),action:z.string(),target:z.string(),created_at:z.string()})).parse(await studioRpc('sf_studio_audit_list'));}

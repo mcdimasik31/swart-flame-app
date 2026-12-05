@@ -17,10 +17,11 @@ import HomeScreen,{EventsScreen} from './HomeScreen';
 import BonusScreen from './BonusScreen';
 import type {Banner} from './BannerCarousel';
 import AccountScreen from './AccountScreen';
+import SearchScreen from './SearchScreen';
 import StudioScreen from './StudioScreen';
 import Snow from './Season';
 import {ToastProvider,useToast} from './Toast';
-import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth,readStudioPosts,StudioPost} from './account';
+import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth,readStudioPosts,StudioPost,readStudioCatalog,StudioItem,FeedMetric,feedMetrics,interactPost} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme,design} from './theme';
 import SideDrawer,{Section} from './SideDrawer';
@@ -29,12 +30,12 @@ import {Catalog,Entry,initialCatalog,readCache,fetchCatalog,configured,safeHttps
 
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
 const brand=require('../assets/brand.png');
-type Prefs={favorites:string[];playlist:string[];snow:boolean};
-const defaults:Prefs={favorites:[],playlist:[],snow:true};
+type Prefs={favorites:string[];playlist:string[];snow:boolean;saved:string[]};
+const defaults:Prefs={favorites:[],playlist:[],snow:true,saved:[]};
 const PREF='sf.settings.v1';
 function cleanPrefs(value:unknown):Prefs {
  const p=value as Partial<Prefs>|null;
- return {favorites:Array.isArray(p?.favorites)?p.favorites.filter((x):x is string=>typeof x==='string'):[],playlist:Array.isArray(p?.playlist)?p.playlist.filter((x):x is string=>typeof x==='string'):[],snow:p?.snow!==false};
+ return {favorites:Array.isArray(p?.favorites)?p.favorites.filter((x):x is string=>typeof x==='string'):[],playlist:Array.isArray(p?.playlist)?p.playlist.filter((x):x is string=>typeof x==='string'):[],snow:p?.snow!==false,saved:Array.isArray(p?.saved)?p.saved.filter((x):x is string=>typeof x==='string'):[]};
 }
 function Txt({children,theme,size=14,bold=false,muted=false,style}:{children:React.ReactNode;theme:Theme;size?:number;bold?:boolean;muted?:boolean;style?:any}){
  return <Text style={[{color:muted?theme.muted:theme.text,fontFamily:bold?font.bold:font.regular,fontSize:size,lineHeight:Math.ceil(size*1.45)},style]}>{children}</Text>;
@@ -77,12 +78,16 @@ function ContentScreen({heading,sub,entries,theme,empty,action,purchase}:{headin
 function Shell(){
  const toast=useToast();
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false);
- const [catalog,setCatalog]=useState(initialCatalog),[refreshing,setRefreshing]=useState(false),[offline,setOffline]=useState(false);
- const [selected,setSelected]=useState<Section|'account'|'notifications'|'events'|'bonuses'|'studio'|'player'>('home');
+ const [baseCatalog,setCatalog]=useState(initialCatalog),[studioItems,setStudioItems]=useState<StudioItem[]>([]),[refreshing,setRefreshing]=useState(false),[offline,setOffline]=useState(false);
+ const catalog:Catalog={...baseCatalog};for(const k of ['books','tracks','merch','treasure','tournament','game','events'] as const){catalog[k]=[...baseCatalog[k],...studioItems.filter(i=>i.section===k).map(i=>({id:'studio-catalog:'+i.id,titleRu:i.title,bodyRu:i.body,image:safeHttps(i.image)?i.image:'',read:safeHttps(i.read_url)?i.read_url:'',buy:safeHttps(i.buy_url)?i.buy_url:'',audio:safeHttps(i.audio)?i.audio:'',date:i.updated_at,productId:''}))];}
+ const [selected,setSelected]=useState<Section|'account'|'notifications'|'events'|'bonuses'|'studio'|'player'|'search'|'saved'>('home');
  const [drawerOpen,setDrawerOpen]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null),[restoring,setRestoring]=useState(accountConfigured);
  const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]),[studioPosts,setStudioPosts]=useState<StudioPost[]>([]);
  const delivery=useNotificationDelivery(profile);
+ const [metrics,setMetrics]=useState<Record<string,FeedMetric>>({});const metricLock=useRef(new Set<string>());
+ useEffect(()=>{let active=true;setMetrics({});const load=()=>void feedMetrics(!!profile).then(rows=>{if(active)setMetrics(Object.fromEntries(rows.map(r=>[r.post_id,r])));}).catch(()=>{});if(accountConfigured)load();return()=>{active=false;};},[profile?.id,studioPosts]);
+ const engage=async(id:string,liked:boolean|null,view:boolean)=>{if(!profile){if(liked!==null){toast({kind:'info',title:'Войдите, чтобы поставить лайк'});setSelected('account');}return;}if(metricLock.current.has(id))return;metricLock.current.add(id);try{const m=await interactPost(id,liked,view);setMetrics(old=>({...old,[id]:m}));}catch(e){if(liked!==null)toast({kind:'error',title:'Реакция не сохранена',body:friendlyError(e)});}finally{metricLock.current.delete(id);}};
  const [banners,setBanners]=useState<Banner[]>([]),[visits,setVisits]=useState<VisitMonth|null>(null),[visitBusy,setVisitBusy]=useState(false),[visitError,setVisitError]=useState(false);
  const visitJob=useRef(0);
  const checkVisit=useCallback(async()=>{if(!profile)return;const run=++visitJob.current;setVisitBusy(true);setVisitError(false);try{const data=await recordVisit();if(run===visitJob.current)setVisits(data);}catch{if(run===visitJob.current)setVisitError(true);}finally{if(run===visitJob.current)setVisitBusy(false);}},[profile?.id]);
@@ -97,7 +102,7 @@ function Shell(){
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{let active=true;AsyncStorage.getItem(PREF).then(v=>{if(active&&v)setPrefs(cleanPrefs(JSON.parse(v)));}).catch(()=>{}).finally(()=>{if(active)setReady(true);});return()=>{active=false;};},[]);
  useEffect(()=>{if(ready)void AsyncStorage.setItem(PREF,JSON.stringify(prefs)).catch(()=>{});},[prefs,ready]);
- const refresh=useCallback(async()=>{if((!configured&&!accountConfigured)||busy.current)return;busy.current=true;setRefreshing(true);try{const jobs:Promise<void>[]=[];if(configured)jobs.push(fetchCatalog().then(data=>{if(mounted.current)setCatalog(data);}));if(accountConfigured){jobs.push(readMaxPosts().then(data=>{if(mounted.current)setMaxPosts(data);}));jobs.push(readBannerImages().then(data=>{if(mounted.current)setBanners(data);}).catch(()=>{}));jobs.push(readStudioPosts().then(data=>{if(mounted.current)setStudioPosts(data);}).catch(()=>{}));}const results=await Promise.allSettled(jobs);if(mounted.current)setOffline(results.some(r=>r.status==='rejected'));}catch{if(mounted.current)setOffline(true);}finally{busy.current=false;if(mounted.current)setRefreshing(false);}},[]);
+ const refresh=useCallback(async()=>{if((!configured&&!accountConfigured)||busy.current)return;busy.current=true;setRefreshing(true);try{const jobs:Promise<void>[]=[];if(configured)jobs.push(fetchCatalog().then(data=>{if(mounted.current)setCatalog(data);}));if(accountConfigured){jobs.push(readMaxPosts().then(data=>{if(mounted.current)setMaxPosts(data);}));jobs.push(readBannerImages().then(data=>{if(mounted.current)setBanners(data);}).catch(()=>{}));jobs.push(readStudioPosts().then(data=>{if(mounted.current)setStudioPosts(data);}).catch(()=>{}));jobs.push(readStudioCatalog().then(data=>{if(mounted.current)setStudioItems(data);}).catch(()=>{}));}const results=await Promise.allSettled(jobs);if(mounted.current)setOffline(results.some(r=>r.status==='rejected'));}catch{if(mounted.current)setOffline(true);}finally{busy.current=false;if(mounted.current)setRefreshing(false);}},[]);
  useEffect(()=>{let active=true;void readCache().then(c=>{if(active){setCatalog(c);void refresh();}});return()=>{active=false;};},[refresh]);
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();},[refresh]);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(drawerOpen){setDrawerOpen(false);return true;}if(selected!=='home'){setSelected('home');return true;}return false;});return()=>sub.remove();},[selected,drawerOpen]);
@@ -121,7 +126,8 @@ function Shell(){
  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Уведомления" onPress={()=>setSelected('notifications')} style={{padding:8}}><Bell color={gold} size={23}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable></View>
  {offline&&<View style={{paddingHorizontal:16,paddingVertical:6}}><Txt theme={theme} muted size={12}>Нет связи · сохранённые данные</Txt></View>}
  <Animated.View key={selected} entering={reducedMotion?undefined:FadeInDown.duration(220)} style={{flex:1}}>
- {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} studioPosts={studioPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured} banners={banners} onEvents={()=>setSelected('events')} onBonuses={()=>setSelected('bonuses')}/>}
+ {(selected==='home'||selected==='saved')&&<HomeScreen catalog={catalog} maxPosts={maxPosts} studioPosts={studioPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured} banners={banners} onEvents={()=>setSelected('events')} onBonuses={()=>setSelected('bonuses')} savedOnly={selected==='saved'} saved={prefs.saved} toggleSaved={id=>setPrefs(p=>({...p,saved:p.saved.includes(id)?p.saved.filter(x=>x!==id):[...p.saved,id]}))} metrics={metrics} onInteract={(id,liked,view)=>void engage(id,liked,view)} onSearch={()=>setSelected('search')}/>}
+ {selected==='search'&&<SearchScreen catalog={catalog} posts={studioPosts} maxPosts={maxPosts} onSection={setSelected}/>}
  {selected==='events'&&<EventsScreen catalog={catalog} studioPosts={studioPosts}/>}
  {selected==='bonuses'&&<BonusScreen profile={profile} data={visits} busy={visitBusy} error={visitError} onLogin={()=>setSelected('account')} onRefresh={()=>void checkVisit()}/>}
  {selected==='notifications'&&<NotificationCenter profile={profile} delivery={delivery} onLogin={()=>setSelected('account')}/>}
@@ -142,7 +148,7 @@ function Shell(){
  {selected==='home'&&<Snow enabled={prefs.snow}/>}
  {selected!=='music'&&selected!=='player'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('player')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
  <BottomMenu selected={selected} opened={drawerOpen} onOpen={()=>setDrawerOpen(x=>!x)}/>
- <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'||selected==='events'||selected==='bonuses'||selected==='studio'||selected==='player'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
+ <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'||selected==='events'||selected==='bonuses'||selected==='studio'||selected==='player'||selected==='search'||selected==='saved'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
  </SafeAreaView>;
 }
 export default function App(){
