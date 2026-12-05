@@ -6,7 +6,8 @@
   "scripts": {
     "start": "expo start",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test tests/*.test.cjs"
+    "test": "node --experimental-strip-types --test tests/*.test.cjs",
+    "test:deps": "node --test tests/dependencies.test.cjs"
   },
   "dependencies": {
     "expo": "57.0.34",
@@ -14,7 +15,9 @@
     "react-native": "0.86.3",
     "@expo-google-fonts/montserrat": "0.4.0",
     "lucide-react-native": "0.544.0",
-    "zod": "^4.0.0"
+    "zod": "^4.0.0",
+    "expo-asset": "~57.0.22",
+    "expo-constants": "~57.0.25"
   },
   "devDependencies": {
     "@types/react": "~19.2.0",

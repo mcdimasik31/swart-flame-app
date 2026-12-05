@@ -40,6 +40,12 @@ jobs:
           python -m pip install pillow
           cp content/catalog.example.json mobile/src/catalog.local.json
           python -c "from PIL import Image; im=Image.open('mobile/assets/brand.jpg'); im.convert('RGB').resize((512,512)).save('mobile/assets/brand.png')"
+      - name: Проверка Node и npm
+        working-directory: mobile
+        run: |
+          node --version
+          npm --version
+          npm run test:deps
       - name: Совместимые библиотеки Expo
         working-directory: mobile
         run: bash scripts/install.sh

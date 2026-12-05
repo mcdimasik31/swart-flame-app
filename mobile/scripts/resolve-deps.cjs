@@ -1,10 +1,47 @@
 const fs=require('node:fs');
-const native=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
-const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));
-const names=['react-native-reanimated','react-native-worklets','react-native-svg','react-native-safe-area-context','expo-font','expo-audio','expo-asset','expo-document-picker','expo-notifications','expo-haptics','expo-image','expo-splash-screen','expo-build-properties','expo-system-ui','expo-constants','expo-localization','@react-native-async-storage/async-storage','@react-native-community/slider'];
-for(const name of names){
-  if(typeof native[name]!=='string')throw Error('Missing Expo SDK dependency: '+name);
-  pkg.dependencies[name]=native[name];
+const names=[
+  "react-native-reanimated",
+  "react-native-worklets",
+  "react-native-svg",
+  "react-native-safe-area-context",
+  "expo-font",
+  "expo-audio",
+  "expo-asset",
+  "expo-document-picker",
+  "expo-notifications",
+  "expo-haptics",
+  "expo-image",
+  "expo-splash-screen",
+  "expo-build-properties",
+  "expo-system-ui",
+  "expo-constants",
+  "expo-localization",
+  "@react-native-async-storage/async-storage",
+  "@react-native-community/slider"
+];
+function resolveDependencies(pkg,native){
+  const dependencies={...pkg.dependencies};
+  for(const name of names){
+    const spec=native[name];
+    if(typeof spec!=='string'||!spec.trim())throw Error('Missing Expo SDK dependency: '+name);
+    dependencies[name]=spec;
+  }
+  for(const name of ['expo-asset','expo-constants']){
+    if(!/^~?57\./.test(dependencies[name]))throw Error('Unexpected SDK 57 dependency: '+name+' '+dependencies[name]);
+  }
+  // npm direct-dependency overrides must use the identical spec.
+  // Literal specs avoid npm's failing $reference resolution.
+  const overrides={...pkg.overrides};
+  for(const name of ['expo-asset','expo-constants'])overrides[name]=dependencies[name];
+  return {...pkg,dependencies,overrides};
 }
-pkg.overrides={...pkg.overrides,'expo-asset':'$expo-asset','expo-constants':'$expo-constants'};
-fs.writeFileSync('package.json',JSON.stringify(pkg,null,2)+'\n');
+if(require.main===module){
+  const native=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
+  const pkg=JSON.parse(fs.readFileSync('package.json','utf8'));
+  const next=resolveDependencies(pkg,native);
+  fs.writeFileSync('package.json',JSON.stringify(next,null,2)+'\n');
+  console.log('Resolved Expo dependency matrix:');
+  console.log(JSON.stringify(next.dependencies,null,2));
+  console.log('Literal overrides:',JSON.stringify(next.overrides));
+}
+module.exports={resolveDependencies,names};

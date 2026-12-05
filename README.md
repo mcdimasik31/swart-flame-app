@@ -41,3 +41,7 @@ CI публикует тестовые APK в GitHub Releases как prerelease,
 ## React Native: проверка каталога
 
 Встроенный каталог находится в mobile/src/catalog.local.json; CI копирует туда content/catalog.example.json. `npm test` проверяет схему, размер, идентификаторы и HTTPS-ссылки. При локальной разработке после изменения шаблона скопируйте его в mobile/src/catalog.local.json. Серверный каталог остаётся основным источником при настроенном HTTPS-адресе.
+
+### Исправление установки SDK 57
+
+Версии `expo-asset` и `expo-constants` в overrides теперь задаются буквальными диапазонами, совпадающими с прямыми зависимостями из матрицы SDK. npm-ссылки `$expo-constants` и `$expo-asset` не используются. Пять тестов резолвера выполняются до npm install; затем создаётся lockfile и выполняется npm ci. Не используются --force и --legacy-peer-deps. Lockfile создаётся на CI, пока не закреплён в репозитории.
