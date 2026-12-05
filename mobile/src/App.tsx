@@ -17,6 +17,7 @@ import HomeScreen,{EventsScreen} from './HomeScreen';
 import BonusScreen from './BonusScreen';
 import type {Banner} from './BannerCarousel';
 import AccountScreen from './AccountScreen';
+import {ToastProvider,useToast} from './Toast';
 import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme} from './theme';
@@ -72,6 +73,7 @@ function ContentScreen({heading,sub,entries,theme,empty,action,purchase}:{headin
  ItemSeparatorComponent={()=> <View style={{height:12}}/>}/>;
 }
 function Shell(){
+ const toast=useToast();
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false);
  const [catalog,setCatalog]=useState(initialCatalog),[refreshing,setRefreshing]=useState(false),[offline,setOffline]=useState(false);
  const [selected,setSelected]=useState<Section|'account'|'notifications'|'events'|'bonuses'>('home');
@@ -96,19 +98,19 @@ function Shell(){
  useEffect(()=>{let active=true;void readCache().then(c=>{if(active){setCatalog(c);void refresh();}});return()=>{active=false;};},[refresh]);
  useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();},[refresh]);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(drawerOpen){setDrawerOpen(false);return true;}if(selected!=='home'){setSelected('home');return true;}return false;});return()=>sub.remove();},[selected,drawerOpen]);
- const play=async(next:Track,list:Track[])=>{try{await setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:true,interruptionMode:'doNotMix'});player.replace({uri:next.uri});player.setActiveForLockScreen(true,{title:next.name,artist:'Swart Flame',...(next.image&&safeHttps(next.image)?{artworkUrl:next.image}:{})});player.play();setTrack(next);setQueue(list);}catch{Alert.alert('Ошибка воспроизведения');}};
+ const play=async(next:Track,list:Track[])=>{try{await setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:true,interruptionMode:'doNotMix'});player.replace({uri:next.uri});player.setActiveForLockScreen(true,{title:next.name,artist:'Swart Flame',...(next.image&&safeHttps(next.image)?{artworkUrl:next.image}:{})});player.play();setTrack(next);setQueue(list);}catch{toast({kind:'error',title:'Ошибка воспроизведения'});}};
  const navigateTrack=(delta:number,auto=false)=>{if(!track||!queue.length)return;const i=queue.findIndex(e=>e.id===track.id);let next=i+delta;if(shuffle&&queue.length>1){next=(i+1+Math.floor(Math.random()*(queue.length-1)))%queue.length;}if(next>=queue.length||next<0){if(auto&&repeat!==2)return;next=(next+queue.length)%queue.length;}void play(queue[next],queue);};
  useEffect(()=>{player.loop=repeat===1;},[player,repeat]);
  useEffect(()=>{if(status.didJustFinish&&repeat!==1)navigateTrack(1,true);},[status.didJustFinish]);
- const chooseFile=async()=>{try{const result=await DocumentPicker.getDocumentAsync({type:'audio/*',copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];const next={id:'local:'+a.uri,name:a.name,uri:a.uri};await play(next,[next]);}}catch{Alert.alert('Не удалось открыть аудиофайл');}};
+ const chooseFile=async()=>{try{const result=await DocumentPicker.getDocumentAsync({type:'audio/*',copyToCacheDirectory:true});if(!result.canceled){const a=result.assets[0];const next={id:'local:'+a.uri,name:a.name,uri:a.uri};await play(next,[next]);}}catch{toast({kind:'error',title:'Не удалось открыть аудиофайл'});}};
  const tracks=catalog.tracks.filter(e=>safeHttps(e.audio)).map(e=>({id:e.id,name:title(e),uri:e.audio,image:e.image}));
  const playing=status.playing;
  const togglePlay=()=>{if(!track)return;if(playing)player.pause();else player.play();};
 
  const purchase=async(item:Entry)=>{
   if(item.productId){
-   if(!profile){setSelected('account');Alert.alert('Скидка 10%','Войдите, чтобы получить персональную цену.');return;}
-   try{const q=await quoteProduct(item.productId);const money=(n:number)=>(n/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';Alert.alert(q.name,'Обычная цена: '+money(q.original_kopecks)+'\nВаша цена: '+money(q.final_kopecks)+'\nСкидка 10%. Оплата пока не подключена.');}catch(e){Alert.alert('Цена не подтверждена',friendlyError(e));}
+   if(!profile){setSelected('account');toast({kind:'info',title:'Скидка 10%',body:'Войдите, чтобы получить персональную цену.'});return;}
+   try{const q=await quoteProduct(item.productId);const money=(n:number)=>(n/100).toLocaleString('ru-RU',{minimumFractionDigits:2,maximumFractionDigits:2})+' ₽';Alert.alert(q.name,'Обычная цена: '+money(q.original_kopecks)+'\nВаша цена: '+money(q.final_kopecks)+'\nСкидка 10%. Оплата пока не подключена.');}catch(e){toast({kind:'error',title:'Цена не подтверждена',body:friendlyError(e)});}
   }else if(item.buy){Alert.alert('Внешний магазин','Скидка Swart Flame применяется только при поддержке магазином. Открыть страницу?', [{text:'Отмена',style:'cancel'},{text:'Открыть',onPress:()=>void open(item.buy)}]);}
  };
  if(!ready)return <View style={{flex:1,backgroundColor:theme.background,justifyContent:'center'}}><ActivityIndicator color={gold}/></View>;
@@ -139,6 +141,6 @@ export default function App(){
  const [loaded,error]=useFonts(fonts);
  const [intro,setIntro]=useState(true);
  if(!loaded&&!error)return null;
- return <SafeAreaProvider>{intro?<Intro done={()=>setIntro(false)}/>:<><Shell/><PermissionIntro/></>}</SafeAreaProvider>;
+ return <SafeAreaProvider>{intro?<Intro done={()=>setIntro(false)}/>:<ToastProvider><Shell/><PermissionIntro/></ToastProvider>}</SafeAreaProvider>;
 }
 const styles=StyleSheet.create({content:{padding:16,gap:12,paddingBottom:24},card:{borderRadius:19,padding:15,borderWidth:1,gap:10},header:{paddingHorizontal:16,paddingVertical:9,flexDirection:'row',alignItems:'center',gap:12,borderBottomWidth:StyleSheet.hairlineWidth},row:{flexDirection:'row',alignItems:'center',gap:12,flexWrap:'wrap'},action:{paddingHorizontal:14,paddingVertical:12,borderRadius:12,borderWidth:1,minHeight:44,justifyContent:'center'},hero:{backgroundColor:charcoal,padding:18,borderRadius:22,gap:10},search:{flexDirection:'row',alignItems:'center',borderRadius:14,borderWidth:1,paddingHorizontal:12,minHeight:50,gap:8},time:{color:'#D0D0D0',fontFamily:font.medium,fontSize:12},play:{width:56,height:56,borderRadius:28,backgroundColor:gold,alignItems:'center',justifyContent:'center'},mini:{marginHorizontal:12,padding:12,borderRadius:14,borderWidth:1,flexDirection:'row',alignItems:'center',gap:12}});

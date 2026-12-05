@@ -1,10 +1,11 @@
 import React,{useEffect,useRef,useState} from 'react';
-import {Animated,Easing,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
+import {Animated,Easing,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
 import {Home,BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw} from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {gold,charcoal,darkTheme,font} from './theme';
+import {DOCK_HEIGHT,dockBottomInset} from './dockGeometry';
 
 export const sections=[
  {id:'home',label:'Главная',Icon:Home},
@@ -22,7 +23,7 @@ const brand=require('../assets/brand.png');
 export default function SideDrawer({open,close,selected,select,reducedMotion,refresh,refreshing}:{open:boolean;close:()=>void;selected:Section|null;select:(section:Section)=>void;reducedMotion:boolean;refresh?:()=>void;refreshing:boolean}){
  const {width,height}=useWindowDimensions();const insets=useSafeAreaInsets();
  const panelWidth=Math.min(400,width-24);
- const panelHeight=Math.min(590,Math.max(180,height-insets.top-insets.bottom-110));
+ const panelHeight=Math.min(590,Math.max(180,height-insets.top-dockBottomInset(insets.bottom,Platform.OS==='android')-DOCK_HEIGHT-24));
  const progress=useRef(new Animated.Value(0)).current;
  const [visible,setVisible]=useState(open);
  useEffect(()=>{
@@ -33,10 +34,10 @@ export default function SideDrawer({open,close,selected,select,reducedMotion,ref
   return()=>animation.stop();
  },[open,visible,reducedMotion,progress]);
  if(!visible)return null;
- return <View pointerEvents={open?'auto':'none'} style={[styles.root,{bottom:78+insets.bottom}]}>
+ return <View pointerEvents={open?'auto':'none'} style={[styles.root,{bottom:DOCK_HEIGHT+dockBottomInset(insets.bottom,Platform.OS==='android')}]}>
    <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#000',opacity:progress.interpolate({inputRange:[0,1],outputRange:[0,.48]})}]}/>
    <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Закрыть меню" onPress={close}/>
-   <Animated.View accessibilityViewIsModal style={[styles.panel,{width:panelWidth,height:panelHeight,opacity:progress,transform:[{translateY:progress.interpolate({inputRange:[0,1],outputRange:[26,0]})}]}]}>
+   <Animated.View accessibilityViewIsModal style={[styles.panel,{width:panelWidth,height:panelHeight,opacity:progress,transform:[{translateY:progress.interpolate({inputRange:[0,1],outputRange:[30,0]})},{scale:progress.interpolate({inputRange:[0,1],outputRange:[.96,1]})}]}]}>
     <View style={{flex:1}}>
      <View style={styles.handle}/><View style={styles.header}>
       <Image source={brand} style={{width:68,height:68,borderRadius:16}} contentFit="contain"/>
@@ -56,4 +57,4 @@ export default function SideDrawer({open,close,selected,select,reducedMotion,ref
    </Animated.View>
  </View>;
 }
-const styles=StyleSheet.create({root:{position:'absolute',top:0,left:0,right:0,zIndex:20,justifyContent:'flex-end',alignItems:'center',paddingBottom:8},handle:{alignSelf:'center',width:40,height:4,borderRadius:2,backgroundColor:'#666',marginTop:10},panel:{backgroundColor:'#222222',borderRadius:22,overflow:'hidden',elevation:18},header:{padding:16,flexDirection:'row',alignItems:'center',gap:10,borderBottomColor:'#404040',borderBottomWidth:StyleSheet.hairlineWidth},brand:{fontFamily:font.bold,fontSize:15,color:gold},sub:{fontFamily:font.medium,fontSize:11,color:'#BDBDBD'},list:{padding:14,gap:5},caption:{fontFamily:font.semi,fontSize:11,color:'#A0A0A0',marginBottom:8,paddingHorizontal:12,letterSpacing:1.6},item:{minHeight:54,borderRadius:13,flexDirection:'row',alignItems:'center',gap:14,paddingHorizontal:14,paddingVertical:10},label:{flex:1,fontSize:14},footer:{padding:18,borderTopColor:'#404040',borderTopWidth:StyleSheet.hairlineWidth}});
+const styles=StyleSheet.create({root:{position:'absolute',top:0,left:0,right:0,zIndex:20,justifyContent:'flex-end',alignItems:'center',paddingBottom:10},handle:{alignSelf:'center',width:40,height:4,borderRadius:2,backgroundColor:'#666',marginTop:10},panel:{backgroundColor:'#222222',borderRadius:22,overflow:'hidden',elevation:18},header:{padding:16,flexDirection:'row',alignItems:'center',gap:10,borderBottomColor:'#404040',borderBottomWidth:StyleSheet.hairlineWidth},brand:{fontFamily:font.bold,fontSize:15,color:gold},sub:{fontFamily:font.medium,fontSize:11,color:'#BDBDBD'},list:{padding:14,gap:5},caption:{fontFamily:font.semi,fontSize:11,color:'#A0A0A0',marginBottom:8,paddingHorizontal:12,letterSpacing:1.6},item:{minHeight:54,borderRadius:13,flexDirection:'row',alignItems:'center',gap:14,paddingHorizontal:14,paddingVertical:10},label:{flex:1,fontSize:14},footer:{padding:18,borderTopColor:'#404040',borderTopWidth:StyleSheet.hairlineWidth}});

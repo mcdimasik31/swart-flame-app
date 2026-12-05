@@ -1,48 +1,48 @@
-import React,{useState,useEffect} from 'react';
-import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
-import {ShieldCheck,UserRound,Percent} from 'lucide-react-native';
-import {accountConfigured,Profile,register,login,logout,friendlyError,normalizePhone,readAccountPhone,requestPhoneCode,confirmPhoneCode} from './account';
-import PhoneField from './PhoneField';
+import React,{useEffect,useRef,useState} from 'react';
+import {ActivityIndicator,Pressable,ScrollView,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ShieldCheck,UserRound,Percent,Mail,Lock,Eye,EyeOff,LogOut} from 'lucide-react-native';
+import {accountConfigured,Profile,register,login,logout,friendlyError,resendConfirmation} from './account';
+import {ApiError} from './authErrors';
+import {useToast} from './Toast';
 import {charcoal,gold,font} from './theme';
 export function Badge({profile}:{profile:Profile}){
  const creator=profile.role==='creator';
- return <View style={[styles.badge,{borderColor:creator?gold:'#747474'}]}><ShieldCheck color={gold} size={19}/><Text style={styles.badgeText}>{creator?'Творитель вселенной':'Гражданин вселенной'}</Text></View>;
+ return <View style={[s.badge,{borderColor:creator?gold:'#747474'}]}><ShieldCheck color={gold} size={19}/><Text style={s.badgeText}>{creator?'Творитель вселенной':'Гражданин вселенной'}</Text></View>;
 }
 export default function AccountScreen({profile,onProfile,restoring}:{profile:Profile|null;onProfile:(p:Profile|null)=>void;restoring:boolean}){
- const [mode,setMode]=useState<'login'|'register'>('login'),[email,setEmail]=useState(''),[name,setName]=useState(''),[phone,setPhone]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
- const [verifiedPhone,setVerifiedPhone]=useState(''),[code,setCode]=useState(''),[codeSent,setCodeSent]=useState(false),[phoneBusy,setPhoneBusy]=useState(false);
- useEffect(()=>{let active=true;if(profile)void readAccountPhone().then(p=>{if(active){setVerifiedPhone(p.phone);setPhone(p.phone||p.pending);}}).catch(()=>{});return()=>{active=false;};},[profile]);
- const sendCode=async()=>{const p=normalizePhone(phone);if(!p){setMessage('Выберите страну и введите корректный номер без кода страны.');return;}setPhoneBusy(true);try{await requestPhoneCode(p);setCodeSent(true);setMessage('Введите код из SMS.');}catch(e){setMessage(friendlyError(e));}finally{setPhoneBusy(false);}};
- const verifyCode=async()=>{const p=normalizePhone(phone);if(!p||!/^\d{6}$/.test(code)){setMessage('Введите 6 цифр из SMS.');return;}setPhoneBusy(true);try{const result=await confirmPhoneCode(p,code);setVerifiedPhone(result.phone);setCodeSent(false);setCode('');setMessage(result.phone?'Номер подтверждён.':'Не удалось подтвердить номер.');}catch(e){setMessage(friendlyError(e));}finally{setPhoneBusy(false);}};
+ const [mode,setMode]=useState<'login'|'register'>('login'),[email,setEmail]=useState(''),[name,setName]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[showPassword,setShowPassword]=useState(false),[remaining,setRemaining]=useState(0);
+ const lastSent=useRef(0),working=useRef(false),toast=useToast();
+ useEffect(()=>{const t=setInterval(()=>setRemaining(Math.max(0,Math.ceil((lastSent.current-Date.now())/1000))),1000);return()=>clearInterval(t);},[]);
+ const validEmail=/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim());
+ const fail=(e:unknown)=>{const body=friendlyError(e);setMessage(body);if(e instanceof ApiError&&e.code==='email_not_confirmed'){setPending(true);toast({kind:'mail',title:'Подтвердите аккаунт',body:'Откройте письмо подтверждения или запросите его повторно.'});}else toast({kind:'error',title:e instanceof ApiError&&e.code==='invalid_credentials'?'Неверная почта или пароль':'Не удалось выполнить запрос',body});};
+ const cooldown=()=>{lastSent.current=Date.now()+60000;setRemaining(60);};
  const submit=async()=>{
-  if(busy||!accountConfigured)return;
-  if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())||password.length<8||(mode==='register'&&(!name.trim()||!normalizePhone(phone)))){setMessage('Проверьте почту и пароль (от 8 символов). Для регистрации также нужны имя и действительный номер телефона.');return;}
-  setBusy(true);setMessage('');
+  if(working.current||!accountConfigured)return;
+  if(!validEmail||password.length<8||(mode==='register'&&!name.trim())){const body='Укажите корректную почту, пароль от 8 символов'+(mode==='register'?' и имя.':'.');setMessage(body);toast({kind:'warning',title:'Проверьте поля',body});return;}
+  working.current=true;setBusy(true);setMessage('');
   try{
-   if(mode==='register'){await register(email.trim(),password,name.trim(),normalizePhone(phone)!);setPassword('');setMode('login');setMessage('Проверьте почту и подтвердите регистрацию, затем войдите.');}
-   else onProfile(await login(email.trim(),password));
-  }catch(e){setMessage(friendlyError(e));}
-  finally{setBusy(false);}
+   if(mode==='register'){await register(email.trim(),password,name.trim());setPassword('');setShowPassword(false);setMode('login');setPending(true);cooldown();toast({kind:'mail',title:'Подтвердите аккаунт',body:'Проверьте почту: письмо подтверждения запрошено.'});}
+   else{const p=await login(email.trim(),password);setPassword('');setPending(false);onProfile(p);toast({kind:'success',title:'Вы успешно вошли',body:'Добро пожаловать во вселенную Swart Flame!'});}
+  }catch(e){fail(e);}finally{working.current=false;setBusy(false);}
  };
- return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content}>
- <Text style={styles.heading}>Личный кабинет</Text>
- {restoring?<ActivityIndicator color={gold}/>:profile?<View style={styles.card}>
-  <UserRound color={gold} size={36}/><Text style={styles.heading}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
-  <View style={styles.badge}><Percent color={gold} size={20}/><Text style={styles.badgeText}>Скидка 10% на товары Swart Flame</Text></View>
-  <Text style={styles.muted}>{verifiedPhone?'Подтверждённый телефон: '+verifiedPhone:'Подтвердите телефон для защиты аккаунта.'}</Text>
- {!verifiedPhone&&<><PhoneField value={phone} onChange={v=>{setPhone(v);setCodeSent(false);}} disabled={phoneBusy}/><Pressable disabled={phoneBusy} onPress={()=>void sendCode()} style={styles.button}><Text style={styles.buttonText}>{codeSent?'Отправить код повторно':'Получить SMS-код'}</Text></Pressable>{codeSent&&<><TextInput placeholder="Код из SMS" placeholderTextColor="#AAA" keyboardType="number-pad" value={code} onChangeText={setCode} maxLength={6} style={styles.input}/><Pressable disabled={phoneBusy} onPress={()=>void verifyCode()} style={styles.button}><Text style={styles.buttonText}>Подтвердить телефон</Text></Pressable></>}</>}
- {!!message&&<Text style={styles.muted}>{message}</Text>}
- <Text style={styles.muted}>Цена со скидкой подтверждается сервером. Внешние магазины должны поддерживать эту скидку отдельно.</Text>
-  <Pressable disabled={busy} style={styles.button} onPress={()=>{setBusy(true);void logout().then(()=>onProfile(null)).catch(()=>Alert.alert('Не удалось завершить выход')).finally(()=>setBusy(false));}}><Text style={styles.buttonText}>Выйти</Text></Pressable>
- </View>:<View style={styles.card}><Text style={styles.heading}>{mode==='login'?'Вход':'Регистрация'}</Text>
- <Text style={styles.muted}>{accountConfigured?'Присоединяйтесь к вселенной Swart Flame.':'Сервис регистрации ещё не подключён. Пока можно пользоваться приложением без аккаунта.'}</Text>
- {mode==='register'&&<TextInput placeholder="Имя" placeholderTextColor="#AAA" value={name} onChangeText={setName} maxLength={60} editable={!busy} style={styles.input}/>}
- {mode==='register'&&<PhoneField value={phone} onChange={setPhone} disabled={busy}/>}
- <TextInput placeholder="Электронная почта" placeholderTextColor="#AAA" keyboardType="email-address" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail} editable={!busy} maxLength={254} style={styles.input}/>
- <TextInput placeholder="Пароль" placeholderTextColor="#AAA" secureTextEntry autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword} editable={!busy} maxLength={128} style={styles.input}/>
- {!!message&&<Text style={styles.muted}>{message}</Text>}
- <Pressable disabled={busy||!accountConfigured} onPress={()=>void submit()} style={[styles.button,{opacity:(busy||!accountConfigured)?0.5:1}]}>{busy?<ActivityIndicator color={charcoal}/>:<Text style={styles.buttonText}>{mode==='login'?'Войти':'Зарегистрироваться'}</Text>}</Pressable>
- <Pressable disabled={busy} onPress={()=>{setMode(mode==='login'?'register':'login');setMessage('');setPassword('');}} style={{padding:12}}><Text style={styles.badgeText}>{mode==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}</Text></Pressable>
+ const resend=async()=>{if(working.current||remaining||!validEmail||!accountConfigured)return;working.current=true;setBusy(true);setMessage('');try{await resendConfirmation(email.trim());cooldown();toast({kind:'mail',title:'Проверьте почту',body:'Если аккаунт ожидает подтверждения, письмо будет отправлено.'});}catch(e){fail(e);}finally{working.current=false;setBusy(false);}};
+ return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
+ <Text style={s.heading}>Личный кабинет</Text>
+ {restoring?<ActivityIndicator color={gold}/>:profile?<View style={s.card}>
+ <View style={s.avatar}><UserRound color={gold} size={36}/></View><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
+ <View style={s.badge}><Percent color={gold} size={20}/><Text style={s.badgeText}>Скидка 10% на товары Swart Flame</Text></View>
+ <Text style={s.muted}>Цена со скидкой подтверждается сервером. Внешние магазины должны поддерживать эту скидку отдельно.</Text>
+ <Pressable disabled={busy} style={s.secondary} onPress={()=>{if(working.current)return;working.current=true;setBusy(true);void logout().then(()=>{onProfile(null);setMode('login');setPassword('');setMessage('');toast({kind:'info',title:'Вы вышли из аккаунта'});}).catch(fail).finally(()=>{working.current=false;setBusy(false);});}}><LogOut color={gold} size={19}/><Text style={s.badgeText}>Выйти</Text></Pressable>
+ </View>:<View style={s.card}>
+ <Text style={s.heading}>{mode==='login'?'Вход':'Регистрация'}</Text>
+ <Text style={s.muted}>{accountConfigured?'Присоединяйтесь к вселенной Swart Flame.':'Сервис регистрации ещё не подключён.'}</Text>
+ {mode==='register'&&<View style={s.field}><UserRound color={gold} size={20}/><TextInput accessibilityLabel="Имя" placeholder="Имя" placeholderTextColor="#AAA" value={name} onChangeText={setName} maxLength={60} editable={!busy} style={s.input}/></View>}
+ <View style={s.field}><Mail color={gold} size={20}/><TextInput accessibilityLabel="Электронная почта" placeholder="Электронная почта" placeholderTextColor="#AAA" keyboardType="email-address" autoComplete="email" autoCapitalize="none" autoCorrect={false} value={email} onChangeText={v=>{setEmail(v);setPending(false);}} editable={!busy} maxLength={254} style={s.input}/></View>
+ <View style={s.field}><Lock color={gold} size={20}/><TextInput accessibilityLabel="Пароль" placeholder="Пароль" placeholderTextColor="#AAA" secureTextEntry={!showPassword} autoComplete={mode==='login'?'current-password':'new-password'} autoCapitalize="none" autoCorrect={false} value={password} onChangeText={setPassword} editable={!busy} maxLength={128} style={s.input}/><Pressable accessibilityLabel={showPassword?'Скрыть пароль':'Показать пароль'} onPress={()=>setShowPassword(v=>!v)} hitSlop={8} style={{padding:6}}>{showPassword?<EyeOff size={20} color="#BBB"/>:<Eye size={20} color="#BBB"/>}</Pressable></View>
+ {!!message&&<Text style={s.muted}>{message}</Text>}
+ {pending&&<View style={s.pending}><Mail color={gold} size={22}/><View style={{flex:1,gap:5}}><Text style={s.badgeText}>Подтвердите электронную почту</Text><Text style={s.muted}>Проверьте входящие и папку «Спам».</Text><Pressable disabled={busy||remaining>0} onPress={()=>void resend()}><Text style={[s.badgeText,{opacity:remaining>0?0.6:1}]}>{remaining>0?'Повторная отправка через '+remaining+' с':'Отправить письмо повторно'}</Text></Pressable></View></View>}
+ <Pressable disabled={busy||!accountConfigured} onPress={()=>void submit()} style={[s.button,{opacity:(busy||!accountConfigured)?0.5:1}]}>{busy?<ActivityIndicator color={charcoal}/>:<Text style={s.buttonText}>{mode==='login'?'Войти':'Зарегистрироваться'}</Text>}</Pressable>
+ <Pressable disabled={busy} onPress={()=>{setMode(mode==='login'?'register':'login');setMessage('');setPassword('');setShowPassword(false);}} style={{padding:12,alignItems:'center'}}><Text style={s.badgeText}>{mode==='login'?'Создать аккаунт':'Уже есть аккаунт? Войти'}</Text></Pressable>
  </View>}</ScrollView>;
 }
-const styles=StyleSheet.create({content:{padding:16,gap:16},card:{backgroundColor:'#262626',borderRadius:20,padding:18,gap:12},heading:{fontFamily:font.bold,fontSize:23,color:'#FFF'},muted:{fontFamily:font.regular,fontSize:13,lineHeight:20,color:'#C4C4C4'},badge:{flexDirection:'row',alignItems:'center',gap:9,padding:12,borderRadius:12,borderWidth:1,borderColor:'#5B512D',backgroundColor:'#302A1A'},badgeText:{fontFamily:font.semi,fontSize:13,color:gold,flexShrink:1},input:{borderWidth:1,borderColor:'#494949',borderRadius:12,padding:13,color:'#FFF',fontFamily:font.regular,fontSize:14},button:{backgroundColor:gold,borderRadius:12,padding:14,alignItems:'center'},buttonText:{color:charcoal,fontFamily:font.bold,fontSize:14}});
+const s=StyleSheet.create({content:{padding:16,gap:16,paddingBottom:24},card:{backgroundColor:'#262626',borderRadius:20,padding:18,gap:14},heading:{fontFamily:font.bold,fontSize:23,color:'#FFF'},muted:{fontFamily:font.regular,fontSize:13,lineHeight:20,color:'#C4C4C4'},avatar:{alignSelf:'center',width:74,height:74,borderRadius:37,backgroundColor:'#302A1A',alignItems:'center',justifyContent:'center'},badge:{flexDirection:'row',alignItems:'center',gap:9,padding:12,borderRadius:12,borderWidth:1,borderColor:'#5B512D',backgroundColor:'#302A1A'},badgeText:{fontFamily:font.semi,fontSize:13,color:gold,flexShrink:1},field:{flexDirection:'row',alignItems:'center',gap:10,borderWidth:1,borderColor:'#494949',borderRadius:12,paddingHorizontal:12,minHeight:52,backgroundColor:'#222'},input:{flex:1,minWidth:0,paddingVertical:13,color:'#FFF',fontFamily:font.regular,fontSize:14},button:{backgroundColor:gold,borderRadius:12,padding:14,alignItems:'center',minHeight:48},buttonText:{color:charcoal,fontFamily:font.bold,fontSize:14},pending:{flexDirection:'row',gap:10,padding:12,backgroundColor:'#302A1A',borderRadius:12},secondary:{flexDirection:'row',gap:8,alignItems:'center',justifyContent:'center',padding:14,borderRadius:12,backgroundColor:'#181818'}});

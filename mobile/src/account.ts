@@ -3,8 +3,7 @@ import * as SecureStore from 'expo-secure-store';
 import {z} from 'zod';
 import {safeHttps} from './catalogSchema';
 import {ApiError,ConnectionError,parseApiError,friendlyError} from './authErrors';
-import {normalizePhone} from './phone';
-export {friendlyError,normalizePhone};
+export {friendlyError};
 const extra=Constants.expoConfig?.extra;
 const base=String(extra?.supabaseUrl??'').trim().replace(/\/+$/,'');
 const key=String(extra?.supabaseKey??'').trim();
@@ -56,9 +55,9 @@ export async function restoreProfile():Promise<Profile|null>{
  if(!accountConfigured)return null;
  const s=await refreshSession();return s?getProfile():null;
 }
-export async function register(email:string,password:string,name:string,phone:string){
+export async function register(email:string,password:string,name:string){
  // Server assigns citizen role. No role is accepted from registration form.
- await api('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password,data:{display_name:name,registration_phone:phone}})});
+ await api('/auth/v1/signup',{method:'POST',body:JSON.stringify({email,password,data:{display_name:name}})});
 }
 export async function login(email:string,password:string):Promise<Profile>{
  const expected=++epoch;
@@ -82,22 +81,6 @@ export async function readMaxPosts():Promise<MaxPost[]>{
  if(!accountConfigured)return [];
  return z.array(postSchema).parse(await api('/rest/v1/sf_max_posts?select=id,body,published_at,url&order=published_at.desc&limit=50'));
 }
-export async function readAccountPhone(){
- const data=z.object({phone:z.string().nullable().optional(),phone_confirmed_at:z.string().nullable().optional(),user_metadata:z.object({registration_phone:z.string().optional()}).optional()}).parse(await authorized('/auth/v1/user'));
- return {phone:data.phone_confirmed_at&&data.phone?('+'+data.phone.replace(/^\+/,'')):'',pending:data.user_metadata?.registration_phone??''};
-}
-export async function requestPhoneCode(phone:string){
- if(!normalizePhone(phone))throw new Error('Некорректный номер');
- await authorized('/auth/v1/user',{method:'PUT',body:JSON.stringify({phone})});
-}
-export async function confirmPhoneCode(phone:string,code:string){
- const expected=epoch;
- const result=await api('/auth/v1/verify',{method:'POST',body:JSON.stringify({phone,token:code,type:'phone_change'})},session?.access_token);
- const parsed=sessionSchema.safeParse(result);
- if(parsed.success)await remember(parsed.data,expected);
- return readAccountPhone();
-}
-
 export async function readBannerImages():Promise<{id:string;url:string}[]>{
  if(!accountConfigured)return [];
  const rows=z.array(z.object({name:z.string(),revision:z.string()})).max(50).parse(await api('/rest/v1/rpc/sf_list_banners',{method:'POST',body:'{}'}));
@@ -107,4 +90,8 @@ const visitSchema=z.object({today:z.string(),month:z.string(),days:z.number().in
 export type VisitMonth=z.infer<typeof visitSchema>;
 export async function recordVisit():Promise<VisitMonth>{
  return visitSchema.parse(await authorized('/rest/v1/rpc/sf_record_visit',{method:'POST',body:'{}'}));
+}
+
+export async function resendConfirmation(email:string){
+ await api('/auth/v1/resend',{method:'POST',body:JSON.stringify({type:'signup',email})});
 }
