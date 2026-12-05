@@ -20,8 +20,9 @@ export const sections=[
 export type Section=typeof sections[number]['id'];
 const brand=require('../assets/brand.png');
 export default function SideDrawer({open,close,selected,select,reducedMotion,refresh,refreshing}:{open:boolean;close:()=>void;selected:Section|null;select:(section:Section)=>void;reducedMotion:boolean;refresh?:()=>void;refreshing:boolean}){
- const {width}=useWindowDimensions();
- const panelWidth=Math.min(340,Math.max(0,width-36));
+ const {width,height}=useWindowDimensions();
+ const panelWidth=Math.min(600,width);
+ const panelHeight=Math.min(690,Math.max(200,height-48));
  const progress=useRef(new Animated.Value(0)).current;
  const [visible,setVisible]=useState(open);
  useEffect(()=>{
@@ -35,9 +36,9 @@ export default function SideDrawer({open,close,selected,select,reducedMotion,ref
   <View style={styles.root}>
    <Animated.View style={[StyleSheet.absoluteFill,{backgroundColor:'#000',opacity:progress.interpolate({inputRange:[0,1],outputRange:[0,.72]})}]}/>
    <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Закрыть меню" onPress={close}/>
-   <Animated.View accessibilityViewIsModal style={[styles.panel,{width:panelWidth,transform:[{translateX:progress.interpolate({inputRange:[0,1],outputRange:[-panelWidth,0]})}]}]}>
-    <SafeAreaView style={{flex:1}} edges={['top','bottom','left']}>
-     <View style={styles.header}>
+   <Animated.View accessibilityViewIsModal style={[styles.panel,{width:panelWidth,height:panelHeight,transform:[{translateY:progress.interpolate({inputRange:[0,1],outputRange:[panelHeight+32,0]})}]}]}>
+    <SafeAreaView style={{flex:1}} edges={['bottom','left','right']}>
+     <View style={styles.handle}/><View style={styles.header}>
       <Image source={brand} style={{width:68,height:68,borderRadius:16}} contentFit="contain"/>
       <View style={{flex:1,gap:3}}><Text style={styles.brand}>SWART FLAME</Text><Text style={styles.sub}>Черное Пламя</Text></View>
       <Pressable onPress={close} accessibilityRole="button" accessibilityLabel="Закрыть меню" style={{padding:10}}><X color={gold} size={26}/></Pressable>
@@ -56,4 +57,4 @@ export default function SideDrawer({open,close,selected,select,reducedMotion,ref
   </View>
  </Modal>;
 }
-const styles=StyleSheet.create({root:{flex:1},panel:{flex:1,backgroundColor:'#222222',borderTopRightRadius:22,borderBottomRightRadius:22,overflow:'hidden',elevation:18},header:{padding:16,flexDirection:'row',alignItems:'center',gap:10,borderBottomColor:'#404040',borderBottomWidth:StyleSheet.hairlineWidth},brand:{fontFamily:font.bold,fontSize:15,color:gold},sub:{fontFamily:font.medium,fontSize:11,color:'#BDBDBD'},list:{padding:14,gap:5},caption:{fontFamily:font.semi,fontSize:11,color:'#A0A0A0',marginBottom:8,paddingHorizontal:12,letterSpacing:1.6},item:{minHeight:54,borderRadius:13,flexDirection:'row',alignItems:'center',gap:14,paddingHorizontal:14,paddingVertical:10},label:{flex:1,fontSize:14},footer:{padding:18,borderTopColor:'#404040',borderTopWidth:StyleSheet.hairlineWidth}});
+const styles=StyleSheet.create({root:{flex:1,justifyContent:'flex-end',alignItems:'center'},handle:{alignSelf:'center',width:40,height:4,borderRadius:2,backgroundColor:'#666',marginTop:10},panel:{backgroundColor:'#222222',borderTopRightRadius:24,borderTopLeftRadius:24,overflow:'hidden',elevation:18},header:{padding:16,flexDirection:'row',alignItems:'center',gap:10,borderBottomColor:'#404040',borderBottomWidth:StyleSheet.hairlineWidth},brand:{fontFamily:font.bold,fontSize:15,color:gold},sub:{fontFamily:font.medium,fontSize:11,color:'#BDBDBD'},list:{padding:14,gap:5},caption:{fontFamily:font.semi,fontSize:11,color:'#A0A0A0',marginBottom:8,paddingHorizontal:12,letterSpacing:1.6},item:{minHeight:54,borderRadius:13,flexDirection:'row',alignItems:'center',gap:14,paddingHorizontal:14,paddingVertical:10},label:{flex:1,fontSize:14},footer:{padding:18,borderTopColor:'#404040',borderTopWidth:StyleSheet.hairlineWidth}});

@@ -9,9 +9,9 @@ module.exports = ({ config }) => ({
   platforms: ["android"],
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
-    versionCode: 5,
+    versionCode: 6,
     ...(process.env.SF_GOOGLE_SERVICES_JSON ? {googleServicesFile:'./google-services.json'} : {}),
-    adaptiveIcon: {foregroundImage:"./assets/adaptive-icon.png",backgroundColor:"#1A1A1A"},
+    adaptiveIcon: {foregroundImage:"./assets/adaptive-icon.png",backgroundColor:"#000000"},
     allowBackup: false,
     blockedPermissions: ["android.permission.RECORD_AUDIO"]
   },

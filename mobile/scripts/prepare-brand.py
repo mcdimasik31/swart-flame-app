@@ -1,19 +1,21 @@
 from pathlib import Path
 from PIL import Image, ImageOps, ImageDraw
-import shutil
 root=Path(__file__).resolve().parents[1]
 assets=root/'assets'
-original=assets/'brand-original.png'
-if original.exists():
+# Preserve the supplied logo and proportions; generate the square 4K asset at build time.
+original=next((p for p in (assets/'brand-original.jpg',assets/'brand-original.png') if p.exists()),None)
+if original is not None:
     with Image.open(original) as im: im.verify()
-    shutil.copyfile(original,assets/'brand.png')
     source=Image.open(original).convert('RGBA')
-    print('Using original PNG without resampling or cropping:',source.size)
+    if source.width!=source.height:
+        raise ValueError('The brand source must be square')
+    source.resize((4096,4096),Image.Resampling.LANCZOS).save(assets/'brand.png')
+    print('Brand: 4096 x 4096, source:', source.size)
 else:
     source=Image.open(assets/'brand.jpg').convert('RGBA')
     source.save(assets/'brand.png')
-    print('Original PNG not yet uploaded; using existing logo at its native resolution.')
-bg=(26,26,26)
+    print('Brand: original not uploaded, using existing preview asset.')
+bg=(0,0,0)
 # Android launcher assets are generated separately from the original in-app image.
 def canvas(size, art, ratio, transparent=False):
     mode='RGBA' if transparent else 'RGB'
@@ -22,7 +24,7 @@ def canvas(size, art, ratio, transparent=False):
     out.paste(image,((size-image.width)//2,(size-image.height)//2),image)
     return out
 icon_source=source
-if not original.exists():
+if original is None:
     w,h=source.size
     margin=max(2,round(min(w,h)*.055))
     icon_source=source.crop((margin,margin,w-margin,h-margin))
@@ -34,10 +36,13 @@ d=ImageDraw.Draw(im)
 d.polygon([(49,5),(67,32),(64,44),(79,33),(85,58),(77,77),(64,89),(38,89),(20,77),(12,57),(21,36),(29,48),(36,24)],fill=(255,255,255,255))
 d.polygon([(50,47),(63,65),(61,75),(50,82),(39,75),(37,65)],fill=(0,0,0,0))
 im.save(assets/'notification-icon.png')
-fontfile=assets/'Vasek.ttf'
-module=root/'src'/'vasek.generated.ts'
-if fontfile.exists() and fontfile.read_bytes()[:4] in (b'\x00\x01\x00\x00',b'OTTO',b'true'):
-    module.write_text("export const vasekFamily='Vasek';\nexport const vasekFonts:Record<string,number>={Vasek:require('../assets/Vasek.ttf')};\n",encoding='utf-8')
+fontfile=assets/'Suplexmentary.ttf'
+module=root/'src'/'brandFont.generated.ts'
+if fontfile.exists():
+    if fontfile.read_bytes()[:4] not in (b'\x00\x01\x00\x00',b'OTTO',b'true'):
+        raise ValueError('Invalid Suplexmentary.ttf font')
+    module.write_text("export const brandFontFamily='Suplexmentary';\nexport const brandFonts:Record<string,number>={Suplexmentary:require('../assets/Suplexmentary.ttf')};\n",encoding='utf-8')
+    print('Font: Suplexmentary')
 else:
-    module.write_text("export const vasekFamily='Montserrat_700Bold_Italic';\nexport const vasekFonts:Record<string,number>={};\n",encoding='utf-8')
-    print('Vasek.ttf not supplied; using Montserrat italic fallback.')
+    module.write_text("export const brandFontFamily:string|null=null;\nexport const brandFonts:Record<string,number>={};\n",encoding='utf-8')
+    print('Font: Montserrat fallback (Suplexmentary.ttf not uploaded)')

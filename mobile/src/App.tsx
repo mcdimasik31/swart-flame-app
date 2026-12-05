@@ -8,10 +8,9 @@ import * as DocumentPicker from 'expo-document-picker';
 import {useAudioPlayer,useAudioPlayerStatus,setAudioModeAsync} from 'expo-audio';
 import Slider from '@react-native-community/slider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {Heart,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,Menu,UserRound,Bell} from 'lucide-react-native';
+import {Heart,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,UserRound,Bell} from 'lucide-react-native';
 import Animated,{FadeInDown} from 'react-native-reanimated';
 import {fonts} from './fonts';
-import {vasekFonts} from './vasek.generated';
 import Intro from './Intro';
 import {PermissionIntro,NotificationCenter,useNotificationDelivery} from './notifications';
 import HomeScreen from './HomeScreen';
@@ -20,6 +19,7 @@ import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProdu
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme} from './theme';
 import SideDrawer,{Section} from './SideDrawer';
+import BottomMenu from './BottomMenu';
 import {Catalog,Entry,initialCatalog,readCache,fetchCatalog,configured,safeHttps,title,body} from './catalog';
 
 void SplashScreen.preventAutoHideAsync().catch(()=>{});
@@ -105,7 +105,7 @@ function Shell(){
   }else if(item.buy){Alert.alert('Внешний магазин','Скидка Swart Flame применяется только при поддержке магазином. Открыть страницу?', [{text:'Отмена',style:'cancel'},{text:'Открыть',onPress:()=>void open(item.buy)}]);}
  };
  if(!ready)return <View style={{flex:1,backgroundColor:theme.background,justifyContent:'center'}}><ActivityIndicator color={gold}/></View>;
- return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','bottom','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Уведомления" onPress={()=>setSelected('notifications')} style={{padding:8}}><Bell color={gold} size={23}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Открыть меню" onPress={()=>setDrawerOpen(true)} style={{width:48,height:48,borderRadius:14,backgroundColor:gold,justifyContent:'center',alignItems:'center'}}><Menu color={charcoal} size={28}/></Pressable></View>
+ return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','bottom','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Уведомления" onPress={()=>setSelected('notifications')} style={{padding:8}}><Bell color={gold} size={23}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable></View>
  {offline&&<View style={{paddingHorizontal:16,paddingVertical:6}}><Txt theme={theme} muted size={12}>Нет связи · сохранённые данные</Txt></View>}
  <Animated.View key={selected} entering={reducedMotion?undefined:FadeInDown.duration(220)} style={{flex:1}}>
  {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured}/>}
@@ -122,11 +122,12 @@ function Shell(){
  {selected==='contacts'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Контакты" sub="Официальные ресурсы"/>{catalog.author.links.length===0?<Empty theme={theme}>Контакты пока не добавлены.</Empty>:catalog.author.links.map((link,i)=><Card key={i} theme={theme}><Action theme={theme} label={link.label} secondary onPress={()=>void open(link.url)}/></Card>)}</ScrollView>}
  </Animated.View>
  {selected!=='music'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('music')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
+ <BottomMenu selected={selected} onOpen={()=>setDrawerOpen(true)}/>
  <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
  </SafeAreaView>;
 }
 export default function App(){
- const [loaded,error]=useFonts({...fonts,...vasekFonts});
+ const [loaded,error]=useFonts(fonts);
  const [intro,setIntro]=useState(true);
  if(!loaded&&!error)return null;
  return <SafeAreaProvider>{intro?<Intro done={()=>setIntro(false)}/>:<><Shell/><PermissionIntro/></>}</SafeAreaProvider>;

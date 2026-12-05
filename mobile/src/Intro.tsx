@@ -5,7 +5,6 @@ import * as SplashScreen from 'expo-splash-screen';
 import Constants from 'expo-constants';
 import {useReducedMotion} from 'react-native-reanimated';
 import {gold,charcoal,font} from './theme';
-import {vasekFamily} from './vasek.generated';
 
 export default function Intro({done}:{done:()=>void}){
  const reduced=useReducedMotion(),{width,height}=useWindowDimensions();
@@ -32,8 +31,8 @@ export default function Intro({done}:{done:()=>void}){
  },[reduced,total,name.length,fade]);
  return <View style={styles.root}><Animated.View style={[styles.center,{opacity:fade}]}>
   <Image source={require('../assets/brand.png')} contentFit="contain" style={{width:size,height:size}}/>
-  <Animated.Text style={[styles.name,{fontFamily:vasekFamily}]}>{name.slice(0,typed)}</Animated.Text>
+  <Animated.Text style={[styles.name,{fontFamily:font.bold}]}>{name.slice(0,typed)}</Animated.Text>
   <Animated.Text style={styles.version}>{version.slice(0,Math.max(0,typed-name.length))}</Animated.Text>
  </Animated.View></View>;
 }
-const styles=StyleSheet.create({root:{flex:1,backgroundColor:charcoal,alignItems:'center',justifyContent:'center'},center:{alignItems:'center',paddingHorizontal:20},name:{color:gold,fontSize:46,marginTop:16,textAlign:'center',minHeight:62},version:{color:'#BDBDBD',fontFamily:font.medium,fontSize:14,marginTop:12,minHeight:22}});
+const styles=StyleSheet.create({root:{flex:1,backgroundColor:'#000000',alignItems:'center',justifyContent:'center'},center:{alignItems:'center',paddingHorizontal:20},name:{color:gold,fontSize:46,marginTop:16,textAlign:'center',minHeight:62},version:{color:'#BDBDBD',fontFamily:font.medium,fontSize:14,marginTop:12,minHeight:22}});
