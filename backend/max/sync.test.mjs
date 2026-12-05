@@ -1,0 +1,10 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {normalizePosts,safePublicUrl} from './sync.mjs';
+const channel='https://max.ru/example';
+const post={recipient:{chat_type:'channel'},timestamp:1730000000000,body:{mid:'post1',text:'Новости вселенной'},url:'https://max.ru/example/post1'};
+test('maps public channel text and date',()=>assert.deepEqual(normalizePosts([post],channel),[{id:'post1',body:'Новости вселенной',published_at:new Date(post.timestamp).toISOString(),url:post.url}]));
+test('rejects private chats',()=>assert.throws(()=>normalizePosts([{...post,recipient:{chat_type:'chat'}}],channel),/Not a channel/));
+test('does not expose foreign or credential URLs',()=>{assert.equal(safePublicUrl('https://user:pass@max.ru/example'),null);assert.equal(normalizePosts([{...post,url:'https://other.example/x'}],channel)[0].url,channel);});
+test('deduplicates publication IDs',()=>assert.equal(normalizePosts([post,post],channel).length,1));
+test('retains attachment-only posts as a link',()=>assert.match(normalizePosts([{...post,body:{mid:'p',text:null,attachments:[{type:'image'}]}}],channel)[0].body,/вложением/));

@@ -5,6 +5,7 @@ const names=[
   "react-native-svg",
   "react-native-safe-area-context",
   "expo-font",
+  "expo-secure-store",
   "expo-audio",
   "expo-asset",
   "expo-document-picker",

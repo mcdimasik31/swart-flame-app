@@ -2,11 +2,12 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Animated,Modal,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
-import {BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw} from 'lucide-react-native';
+import {Home,BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw} from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {gold,charcoal,darkTheme,font} from './theme';
 
 export const sections=[
+ {id:'home',label:'Главная',Icon:Home},
  {id:'books',label:'Книги',Icon:BookOpen},
  {id:'merch',label:'Мерч',Icon:ShoppingBag},
  {id:'treasure',label:'Казачий клад',Icon:Archive},
@@ -18,7 +19,7 @@ export const sections=[
 ] as const;
 export type Section=typeof sections[number]['id'];
 const brand=require('../assets/brand.jpg');
-export default function SideDrawer({open,close,selected,select,reducedMotion,refresh,refreshing}:{open:boolean;close:()=>void;selected:Section;select:(section:Section)=>void;reducedMotion:boolean;refresh?:()=>void;refreshing:boolean}){
+export default function SideDrawer({open,close,selected,select,reducedMotion,refresh,refreshing}:{open:boolean;close:()=>void;selected:Section|null;select:(section:Section)=>void;reducedMotion:boolean;refresh?:()=>void;refreshing:boolean}){
  const {width}=useWindowDimensions();
  const panelWidth=Math.min(340,Math.max(0,width-36));
  const progress=useRef(new Animated.Value(0)).current;

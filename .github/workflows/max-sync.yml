@@ -1,0 +1,41 @@
+name: MAX — обновление главной
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *'
+permissions:
+  contents: read
+concurrency:
+  group: swart-flame-max-sync
+  cancel-in-progress: false
+jobs:
+  sync:
+    if: vars.SF_MAX_SYNC_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SF_SUPABASE_URL: ${{ vars.SF_SUPABASE_URL }}
+      SF_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SF_SUPABASE_SERVICE_ROLE_KEY }}
+      SF_MAX_BOT_TOKEN: ${{ secrets.SF_MAX_BOT_TOKEN }}
+      SF_MAX_CHAT_ID: ${{ vars.SF_MAX_CHAT_ID }}
+      SF_MAX_CHANNEL_URL: ${{ vars.SF_MAX_CHANNEL_URL }}
+      SF_MAX_CA_PEM: ${{ secrets.SF_MAX_CA_PEM }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: node --test backend/max/sync.test.mjs
+      - name: Синхронизация публичного канала MAX
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$SF_MAX_CA_PEM" ]; then
+            umask 077
+            printf '%s\n' "$SF_MAX_CA_PEM" > "$RUNNER_TEMP/max-ca.pem"
+            export NODE_EXTRA_CA_CERTS="$RUNNER_TEMP/max-ca.pem"
+            trap 'rm -f "$RUNNER_TEMP/max-ca.pem"' EXIT
+          fi
+          node backend/max/sync.mjs

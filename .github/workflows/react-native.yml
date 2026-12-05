@@ -20,6 +20,8 @@ jobs:
     env:
       CI: '1'
       SF_CATALOG_URL: ${{ vars.SF_CATALOG_URL }}
+      SF_SUPABASE_URL: ${{ vars.SF_SUPABASE_URL }}
+      SF_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SF_SUPABASE_PUBLISHABLE_KEY }}
       SF_PRODUCTION: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
@@ -39,7 +41,7 @@ jobs:
         run: |
           python -m pip install pillow
           cp content/catalog.example.json mobile/src/catalog.local.json
-          python -c "from PIL import Image; im=Image.open('mobile/assets/brand.jpg'); im.convert('RGB').resize((512,512)).save('mobile/assets/brand.png')"
+          python mobile/scripts/prepare-brand.py
       - name: Проверка Node и npm
         working-directory: mobile
         run: |

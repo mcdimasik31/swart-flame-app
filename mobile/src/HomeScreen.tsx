@@ -1,0 +1,32 @@
+import React,{useState} from 'react';
+import {FlatList,Pressable,RefreshControl,StyleSheet,Text,View,Linking} from 'react-native';
+import {Image} from 'expo-image';
+import {Newspaper,ArrowUpRight} from 'lucide-react-native';
+import {Catalog,Entry,safeHttps} from './catalog';
+import {MaxPost} from './account';
+import {font,gold,charcoal} from './theme';
+type Post={id:string;title:string;body:string;date:string;category:string;image?:string;url?:string};
+function dateLabel(s:string){const d=new Date(s);return s&&!isNaN(d.getTime())?d.toLocaleDateString('ru-RU'):s;}
+function PostCard({post}:{post:Post}){
+ const [expanded,setExpanded]=useState(false);
+ return <View style={styles.card}>{post.image&&safeHttps(post.image)?<Image source={{uri:post.image}} contentFit="cover" style={{width:'100%',height:180,borderRadius:12}}/>:null}
+ <Text style={styles.meta}>{post.category} {post.date?' · '+dateLabel(post.date):''}</Text>
+ {!!post.title&&<Text style={styles.title}>{post.title}</Text>}
+ <Text style={styles.body} numberOfLines={expanded?undefined:5}>{post.body}</Text>
+ <View style={{flexDirection:'row',flexWrap:'wrap',gap:14}}>
+ {post.body.length>160&&<Pressable onPress={()=>setExpanded(x=>!x)} style={{paddingVertical:8}}><Text style={styles.link}>{expanded?'Свернуть':'Читать далее'}</Text></Pressable>}
+ {post.url&&safeHttps(post.url)?<Pressable onPress={()=>void Linking.openURL(post.url!).catch(()=>{})} style={{paddingVertical:8,flexDirection:'row',gap:5,alignItems:'center'}}><Text style={styles.link}>Открыть источник</Text><ArrowUpRight color={gold} size={16}/></Pressable>:null}
+ </View></View>;
+}
+export default function HomeScreen({catalog,maxPosts,refreshing,refresh,canRefresh}:{catalog:Catalog;maxPosts:MaxPost[];refreshing:boolean;refresh:()=>void;canRefresh:boolean}){
+ const [filter,setFilter]=useState('Все');
+ const local=(e:Entry,category:string):Post=>({id:'local:'+category+':'+e.id,title:e.titleRu,body:e.bodyRu,date:e.date,category,image:e.image,url:e.read});
+ const all=[...catalog.news.map(e=>local(e,'Новости')),...catalog.promotions.map(e=>local(e,'Акции')),...catalog.results.map(e=>local(e,'Розыгрыши')),...maxPosts.map(p=>({id:'max:'+p.id,title:'',body:p.body,date:p.published_at,category:'MAX',url:p.url??undefined}))];
+ all.sort((a,b)=>(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
+ const posts=filter==='Все'?all:all.filter(p=>p.category===filter);
+ return <FlatList data={posts} keyExtractor={p=>p.id} contentContainerStyle={styles.content} refreshControl={canRefresh?<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[gold]} tintColor={gold}/>:undefined}
+ ListHeaderComponent={<View style={{gap:14,marginBottom:14}}><Text style={styles.heading}>Главная</Text><View style={styles.hero}><Image source={require('../assets/brand.jpg')} contentFit="contain" style={{width:110,height:110,alignSelf:'center'}}/><Text style={styles.brand}>SWART FLAME</Text><Text style={[styles.body,{textAlign:'center'}]}>Добро пожаловать во вселенную Черного Пламени</Text></View><Text style={styles.title}>Новости и события</Text><View style={{flexDirection:'row',flexWrap:'wrap',gap:7}}>{['Все','Новости','Акции','Розыгрыши','MAX'].map(x=><Pressable key={x} accessibilityState={{selected:filter===x}} onPress={()=>setFilter(x)} style={[styles.chip,{backgroundColor:filter===x?gold:'#303030'}]}><Text style={{fontFamily:font.semi,fontSize:12,color:filter===x?charcoal:'#FFF'}}>{x}</Text></Pressable>)}</View></View>}
+ renderItem={({item})=><PostCard post={item}/>} ItemSeparatorComponent={()=> <View style={{height:12}}/>}
+ ListEmptyComponent={<View style={styles.card}><Newspaper color={gold}/><Text style={styles.body}>Публикаций пока нет.</Text></View>}/>;
+}
+const styles=StyleSheet.create({content:{padding:16,paddingBottom:24},heading:{fontFamily:font.bold,fontSize:29,color:'#FFF'},hero:{backgroundColor:'#252525',borderRadius:20,padding:18,gap:8,alignItems:'center'},brand:{fontFamily:font.black,fontSize:24,color:gold},title:{fontFamily:font.bold,fontSize:18,color:'#FFF'},body:{fontFamily:font.regular,fontSize:14,lineHeight:21,color:'#E5E5E5'},meta:{fontFamily:font.medium,fontSize:12,color:gold},link:{fontFamily:font.semi,fontSize:13,color:gold},card:{backgroundColor:'#262626',borderRadius:18,padding:15,gap:10},chip:{paddingHorizontal:12,paddingVertical:9,borderRadius:20}});

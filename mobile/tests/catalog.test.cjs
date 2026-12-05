@@ -15,3 +15,6 @@ test('rejects oversized UTF-8 data',()=>assert.throws(()=>parseCatalog('я'.repe
 test('supports new sections without breaking existing catalogs',()=>{const v=example();delete v.merch;delete v.treasure;delete v.tournament;delete v.game;const c=parseCatalog(JSON.stringify(v));for(const key of ['merch','treasure','tournament','game'])assert.deepEqual(c[key],[]);});
 test('new sections reject invalid links',()=>{const v=example();v.merch=[{id:'m1',titleRu:'Футболка',buy:'http://example.com'}];assert.throws(()=>parseCatalog(JSON.stringify(v)));});
 test('Russian catalog title required',()=>{const v=example();v.books=[{id:'en',titleEn:'Only English'}];assert.throws(()=>parseCatalog(JSON.stringify(v)));});
+
+test('new home sections default to empty',()=>{const v=example();delete v.promotions;delete v.results;const c=parseCatalog(JSON.stringify(v));assert.deepEqual(c.promotions,[]);assert.deepEqual(c.results,[]);});
+test('product identifiers are optional',()=>assert.equal(parseCatalog(JSON.stringify(example())).books[0].productId,''));
