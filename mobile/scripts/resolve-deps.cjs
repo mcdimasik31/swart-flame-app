@@ -9,6 +9,7 @@ const names=[
   "expo-audio",
   "expo-asset",
   "expo-document-picker",
+  "expo-crypto",
   "expo-file-system",
   "expo-notifications",
   "expo-haptics",
