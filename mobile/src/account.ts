@@ -97,3 +97,14 @@ export async function confirmPhoneCode(phone:string,code:string){
  if(parsed.success)await remember(parsed.data,expected);
  return readAccountPhone();
 }
+
+export async function readBannerImages():Promise<{id:string;url:string}[]>{
+ if(!accountConfigured)return [];
+ const rows=z.array(z.object({name:z.string(),revision:z.string()})).max(50).parse(await api('/rest/v1/rpc/sf_list_banners',{method:'POST',body:'{}'}));
+ return rows.map(r=>({id:r.name+':'+r.revision,url:base+'/storage/v1/object/public/sf-banners/'+encodeURIComponent(r.name)+'?v='+encodeURIComponent(r.revision)}));
+}
+const visitSchema=z.object({today:z.string(),month:z.string(),days:z.number().int().min(28).max(31),visited:z.array(z.number().int().min(1).max(31)),reward:z.string().nullable(),eligible:z.boolean(),previous:z.object({month:z.string(),reward:z.string().nullable(),eligible:z.boolean()})});
+export type VisitMonth=z.infer<typeof visitSchema>;
+export async function recordVisit():Promise<VisitMonth>{
+ return visitSchema.parse(await authorized('/rest/v1/rpc/sf_record_visit',{method:'POST',body:'{}'}));
+}

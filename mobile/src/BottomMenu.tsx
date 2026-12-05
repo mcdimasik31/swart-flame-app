@@ -7,11 +7,11 @@ import * as Haptics from 'expo-haptics';
 import {font,gold,charcoal} from './theme';
 import {sections,Section} from './SideDrawer';
 
-type Screen=Section|'account'|'notifications';
+type Screen=Section|'account'|'notifications'|'events'|'bonuses';
 export default function BottomMenu({selected,opened,onOpen}:{selected:Screen;opened:boolean;onOpen:()=>void}){
  const [width,setWidth]=useState(0);
  const c=width/2;const {bottom}=useSafeAreaInsets();const h=78+bottom;
- const label=selected==='account'?'Личный кабинет':selected==='notifications'?'Уведомления':sections.find(s=>s.id===selected)?.label??'Главная';
+ const label=selected==='account'?'Личный кабинет':selected==='notifications'?'Уведомления':selected==='events'?'События':selected==='bonuses'?'Бонусы за вход':sections.find(s=>s.id===selected)?.label??'Главная';
  const open=()=>{void Haptics.selectionAsync().catch(()=>{});onOpen();};
  // Panel and button are independent. The notch leaves a visible 6dp gap around the orb.
  const top='M 0 24 H '+(c-55)+' C '+(c-35)+' 24 '+(c-34)+' 57 '+c+' 57 C '+(c+34)+' 57 '+(c+35)+' 24 '+(c+55)+' 24 H '+width;

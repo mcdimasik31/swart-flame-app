@@ -1,5 +1,5 @@
 import React,{useEffect,useRef,useState,useCallback} from 'react';
-import {ActivityIndicator,Alert,BackHandler,FlatList,Linking,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View} from 'react-native';
+import {ActivityIndicator,Alert,AppState,BackHandler,FlatList,Linking,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {useFonts} from 'expo-font';
 import {Image} from 'expo-image';
@@ -13,9 +13,11 @@ import Animated,{FadeInDown} from 'react-native-reanimated';
 import {fonts} from './fonts';
 import Intro from './Intro';
 import {PermissionIntro,NotificationCenter,useNotificationDelivery} from './notifications';
-import HomeScreen from './HomeScreen';
+import HomeScreen,{EventsScreen} from './HomeScreen';
+import BonusScreen from './BonusScreen';
+import type {Banner} from './BannerCarousel';
 import AccountScreen from './AccountScreen';
-import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError} from './account';
+import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme} from './theme';
 import SideDrawer,{Section} from './SideDrawer';
@@ -72,11 +74,15 @@ function ContentScreen({heading,sub,entries,theme,empty,action,purchase}:{headin
 function Shell(){
  const [prefs,setPrefs]=useState(defaults),[ready,setReady]=useState(false);
  const [catalog,setCatalog]=useState(initialCatalog),[refreshing,setRefreshing]=useState(false),[offline,setOffline]=useState(false);
- const [selected,setSelected]=useState<Section|'account'|'notifications'>('home');
+ const [selected,setSelected]=useState<Section|'account'|'notifications'|'events'|'bonuses'>('home');
  const [drawerOpen,setDrawerOpen]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null),[restoring,setRestoring]=useState(accountConfigured);
  const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]);
  const delivery=useNotificationDelivery(profile);
+ const [banners,setBanners]=useState<Banner[]>([]),[visits,setVisits]=useState<VisitMonth|null>(null),[visitBusy,setVisitBusy]=useState(false),[visitError,setVisitError]=useState(false);
+ const visitJob=useRef(0);
+ const checkVisit=useCallback(async()=>{if(!profile)return;const run=++visitJob.current;setVisitBusy(true);setVisitError(false);try{const data=await recordVisit();if(run===visitJob.current)setVisits(data);}catch{if(run===visitJob.current)setVisitError(true);}finally{if(run===visitJob.current)setVisitBusy(false);}},[profile?.id]);
+ useEffect(()=>{setVisits(null);setVisitError(false);setVisitBusy(false);if(profile)void checkVisit();const sub=AppState.addEventListener('change',s=>{if(s==='active'&&profile)void checkVisit();});return()=>{visitJob.current++;sub.remove();};},[checkVisit]);
  useEffect(()=>{let active=true;void restoreProfile().then(p=>{if(active)setProfile(p);}).catch(()=>{}).finally(()=>{if(active)setRestoring(false);});return()=>{active=false;};},[]);
  const theme=darkTheme;
  const reducedMotion=useReducedMotion();
@@ -86,8 +92,9 @@ function Shell(){
  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
  useEffect(()=>{let active=true;AsyncStorage.getItem(PREF).then(v=>{if(active&&v)setPrefs(cleanPrefs(JSON.parse(v)));}).catch(()=>{}).finally(()=>{if(active)setReady(true);});return()=>{active=false;};},[]);
  useEffect(()=>{if(ready)void AsyncStorage.setItem(PREF,JSON.stringify(prefs)).catch(()=>{});},[prefs,ready]);
- const refresh=useCallback(async()=>{if((!configured&&!accountConfigured)||busy.current)return;busy.current=true;setRefreshing(true);try{const jobs:Promise<void>[]=[];if(configured)jobs.push(fetchCatalog().then(data=>{if(mounted.current)setCatalog(data);}));if(accountConfigured)jobs.push(readMaxPosts().then(data=>{if(mounted.current)setMaxPosts(data);}));const results=await Promise.allSettled(jobs);if(mounted.current)setOffline(results.some(r=>r.status==='rejected'));}catch{if(mounted.current)setOffline(true);}finally{busy.current=false;if(mounted.current)setRefreshing(false);}},[]);
+ const refresh=useCallback(async()=>{if((!configured&&!accountConfigured)||busy.current)return;busy.current=true;setRefreshing(true);try{const jobs:Promise<void>[]=[];if(configured)jobs.push(fetchCatalog().then(data=>{if(mounted.current)setCatalog(data);}));if(accountConfigured){jobs.push(readMaxPosts().then(data=>{if(mounted.current)setMaxPosts(data);}));jobs.push(readBannerImages().then(data=>{if(mounted.current)setBanners(data);}).catch(()=>{}));}const results=await Promise.allSettled(jobs);if(mounted.current)setOffline(results.some(r=>r.status==='rejected'));}catch{if(mounted.current)setOffline(true);}finally{busy.current=false;if(mounted.current)setRefreshing(false);}},[]);
  useEffect(()=>{let active=true;void readCache().then(c=>{if(active){setCatalog(c);void refresh();}});return()=>{active=false;};},[refresh]);
+ useEffect(()=>{const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});return()=>sub.remove();},[refresh]);
  useEffect(()=>{const sub=BackHandler.addEventListener('hardwareBackPress',()=>{if(drawerOpen){setDrawerOpen(false);return true;}if(selected!=='home'){setSelected('home');return true;}return false;});return()=>sub.remove();},[selected,drawerOpen]);
  const play=async(next:Track,list:Track[])=>{try{await setAudioModeAsync({playsInSilentMode:true,shouldPlayInBackground:true,interruptionMode:'doNotMix'});player.replace({uri:next.uri});player.setActiveForLockScreen(true,{title:next.name,artist:'Swart Flame',...(next.image&&safeHttps(next.image)?{artworkUrl:next.image}:{})});player.play();setTrack(next);setQueue(list);}catch{Alert.alert('Ошибка воспроизведения');}};
  const navigateTrack=(delta:number,auto=false)=>{if(!track||!queue.length)return;const i=queue.findIndex(e=>e.id===track.id);let next=i+delta;if(shuffle&&queue.length>1){next=(i+1+Math.floor(Math.random()*(queue.length-1)))%queue.length;}if(next>=queue.length||next<0){if(auto&&repeat!==2)return;next=(next+queue.length)%queue.length;}void play(queue[next],queue);};
@@ -108,7 +115,9 @@ function Shell(){
  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','left','right']}><StatusBar barStyle="light-content"/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:48,height:48}}/><View style={{flex:1}}><Txt theme={theme} size={19} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>Черное Пламя</Txt></View><Pressable accessibilityRole="button" accessibilityLabel="Уведомления" onPress={()=>setSelected('notifications')} style={{padding:8}}><Bell color={gold} size={23}/></Pressable><Pressable accessibilityRole="button" accessibilityLabel="Личный кабинет" onPress={()=>setSelected('account')} style={{padding:10}}><UserRound color={gold} size={25}/></Pressable></View>
  {offline&&<View style={{paddingHorizontal:16,paddingVertical:6}}><Txt theme={theme} muted size={12}>Нет связи · сохранённые данные</Txt></View>}
  <Animated.View key={selected} entering={reducedMotion?undefined:FadeInDown.duration(220)} style={{flex:1}}>
- {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured}/>}
+ {selected==='home'&&<HomeScreen catalog={catalog} maxPosts={maxPosts} refreshing={refreshing} refresh={()=>void refresh()} canRefresh={configured||accountConfigured} banners={banners} onEvents={()=>setSelected('events')} onBonuses={()=>setSelected('bonuses')}/>}
+ {selected==='events'&&<EventsScreen catalog={catalog}/>}
+ {selected==='bonuses'&&<BonusScreen profile={profile} data={visits} busy={visitBusy} error={visitError} onLogin={()=>setSelected('account')} onRefresh={()=>void checkVisit()}/>}
  {selected==='notifications'&&<NotificationCenter profile={profile} delivery={delivery} onLogin={()=>setSelected('account')}/>}
  {selected==='account'&&<AccountScreen profile={profile} onProfile={setProfile} restoring={restoring}/>}
  {selected==='books'&&<Books books={catalog.books} theme={theme} favorites={prefs.favorites} purchase={item=>void purchase(item)} toggle={id=>setPrefs(p=>({...p,favorites:p.favorites.includes(id)?p.favorites.filter(x=>x!==id):[...p.favorites,id]}))}/>}
@@ -123,7 +132,7 @@ function Shell(){
  </Animated.View>
  {selected!=='music'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('music')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
  <BottomMenu selected={selected} opened={drawerOpen} onOpen={()=>setDrawerOpen(x=>!x)}/>
- <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
+ <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'||selected==='events'||selected==='bonuses'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
  </SafeAreaView>;
 }
 export default function App(){
