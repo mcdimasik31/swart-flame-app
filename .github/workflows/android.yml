@@ -9,8 +9,12 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,23 +35,25 @@ jobs:
       - name: Проверка тестовой подписи
         run: |
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs app/build/outputs/apk/debug/app-debug.apk
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: Android-test-reports
-          path: |
-            app/build/reports/tests/
-            app/build/reports/lint-results-debug.*
-          if-no-files-found: ignore
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Swart-Flame-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
+      - name: Опубликовать тестовый APK
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp app/build/outputs/apk/debug/app-debug.apk dist/Swart-Flame-debug.apk
+          (cd dist && sha256sum Swart-Flame-debug.apk > SHA256SUMS.txt)
+          tag="preview-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          gh release create "$tag" dist/Swart-Flame-debug.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Swart Flame — тестовая сборка #$GITHUB_RUN_NUMBER" --notes "Debug APK (.debug). Коммит: $GITHUB_SHA. Подпись тестовая, не для production-обновлений."
+          printf '### Тестовый APK\n[Скачать из Releases](https://github.com/%s/releases/tag/%s)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
   signed-release:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     env:
       SF_STORE_PASSWORD: ${{ secrets.SF_STORE_PASSWORD }}
       SF_KEY_ALIAS: ${{ secrets.SF_KEY_ALIAS }}
@@ -55,6 +61,8 @@ jobs:
       SF_KEYSTORE_BASE64: ${{ secrets.SF_KEYSTORE_BASE64 }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -86,10 +94,14 @@ jobs:
           mkdir -p dist
           cp app/build/outputs/apk/release/app-release.apk dist/Swart-Flame-1.0.0.apk
           cp app/build/outputs/bundle/release/app-release.aab dist/Swart-Flame-1.0.0.aab
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Swart-Flame-1.0.0-signed
-          path: dist/*
-          if-no-files-found: error
+      - name: Опубликовать подписанный релиз
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          (cd dist && sha256sum *.apk *.aab > SHA256SUMS.txt)
+          gh release create v1.0.0 dist/* --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "Swart Flame 1.0.0" --notes "Подписанный production APK и AAB. Коммит: $GITHUB_SHA."
+          printf '### Подписанный релиз\n[Скачать из Releases](https://github.com/%s/releases/tag/v1.0.0)\n' "$GITHUB_REPOSITORY" >> "$GITHUB_STEP_SUMMARY"
       - if: always()
         run: rm -f "$RUNNER_TEMP/swart-flame.p12"
