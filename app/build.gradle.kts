@@ -25,7 +25,7 @@ gradle.taskGraph.whenReady {
     if (allTasks.any { it.project == project && (it.name == "assembleRelease" || it.name == "bundleRelease") } && !canSign) error("Release signing is required. Set SF_KEYSTORE, SF_STORE_PASSWORD, SF_KEY_ALIAS, SF_KEY_PASSWORD.")
 }
 dependencies {
-    implementation(platform(libs.compose.bom)); implementation(libs.compose.ui); implementation(libs.compose.foundation); implementation(libs.compose.material); implementation(libs.compose.icons)
+    implementation(platform(libs.compose.bom)); implementation(libs.compose.ui); implementation(libs.compose.foundation); implementation(libs.compose.animation); implementation(libs.compose.material); implementation(libs.compose.icons)
     implementation(libs.activity.compose); implementation(libs.core.ktx); implementation(libs.datastore); implementation(libs.media.player); implementation(libs.media.session); implementation(libs.coil.compose); implementation(libs.coil.network); implementation(libs.splash)
     testImplementation(libs.junit)
 }

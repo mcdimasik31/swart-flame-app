@@ -40,6 +40,7 @@ import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -74,7 +75,12 @@ fun SwartFlame(prefs: Preferences) {
     var catalog by remember { mutableStateOf<Catalog?>(null) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
-    LaunchedEffect(retry) { failed = false; runCatching { withContext(Dispatchers.IO) { Catalog.load(ctx) } }.onSuccess { catalog = it }.onFailure { failed = true } }
+    LaunchedEffect(retry) {
+        failed = false
+        try { catalog = withContext(Dispatchers.IO) { Catalog.load(ctx) } }
+        catch (e: CancellationException) { throw e }
+        catch (e: Exception) { failed = true }
+    }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     DisposableEffect(Unit) {
         val future = MediaController.Builder(ctx, SessionToken(ctx, ComponentName(ctx, PlaybackService::class.java))).buildAsync()
@@ -126,7 +132,7 @@ private fun openLink(ctx: android.content.Context, url: String, ru: Boolean) { i
         item { Header(tr(ru,"Новости","News"),tr(ru,"События и новинки","Events and releases")) }
         item { Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = Charcoal, contentColor = Color.White)) { Column(Modifier.padding(20.dp)) { Image(painterResource(R.drawable.brand_logo), null, Modifier.fillMaxWidth().height(170.dp)); Text("SWART FLAME", color = Gold, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold); Text(tr(ru,"Мир авторского творчества","A world of creativity")) } } }
         if (news.isEmpty()) item { EmptyCard(tr(ru,"Публикаций пока нет. Здесь появятся новости автора.","No posts yet. Author news will appear here.")) }
-        items(news, key = { it.id }) { n -> var expanded by rememberSaveable(n.id) { mutableStateOf(false) }; Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (safeHttps(n.image)) BrandImage(n.image, Modifier.fillMaxWidth().height(180.dp)); Text(n.date, style = MaterialTheme.typography.labelMedium); Text(n.title(ru), style = MaterialTheme.typography.titleLarge); Text(n.body(ru), maxLines = if(expanded) Int.MAX_VALUE else 4); Row { if (n.body(ru).length > 120 || n.body(ru).count { it == '\n' } >= 3) TextButton(onClick = { expanded = !expanded }) { Text(if(expanded) tr(ru,"Свернуть","Less") else tr(ru,"Ещё","More")) }; TextButton(onClick = { val share = Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT, n.title(ru)+"\n"+n.body(ru)) }; ctx.startActivity(Intent.createChooser(share,null)) }) { Text(tr(ru,"Поделиться","Share")) } } } } }
+        items(news, key = { it.id }) { n -> var expanded by rememberSaveable(n.id) { mutableStateOf(false) }; Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { if (safeHttps(n.image)) BrandImage(n.image, Modifier.fillMaxWidth().height(180.dp)); Text(n.date, style = MaterialTheme.typography.labelMedium); Text(n.title(ru), style = MaterialTheme.typography.titleLarge); Text(n.body(ru), maxLines = if(expanded) Int.MAX_VALUE else 4); Row { if (n.body(ru).isNotBlank()) TextButton(onClick = { expanded = !expanded }) { Text(if(expanded) tr(ru,"Свернуть","Less") else tr(ru,"Ещё","More")) }; TextButton(onClick = { val share = Intent(Intent.ACTION_SEND).apply { type="text/plain"; putExtra(Intent.EXTRA_TEXT, n.title(ru)+"\n"+n.body(ru)) }; ctx.startActivity(Intent.createChooser(share,null)) }) { Text(tr(ru,"Поделиться","Share")) } } } } }
     }
 }
 
