@@ -4,8 +4,15 @@ on:
     branches: [main]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Опубликовать подписанный production-релиз'
+        type: boolean
+        default: false
 permissions:
   contents: read
+env:
+  SF_CATALOG_URL: ${{ vars.SF_CATALOG_URL }}
 jobs:
   verify:
     runs-on: ubuntu-latest
@@ -49,7 +56,7 @@ jobs:
           gh release create "$tag" dist/Swart-Flame-debug.apk dist/SHA256SUMS.txt --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false --title "Swart Flame — тестовая сборка #$GITHUB_RUN_NUMBER" --notes "Debug APK (.debug). Коммит: $GITHUB_SHA. Подпись тестовая, не для production-обновлений."
           printf '### Тестовый APK\n[Скачать из Releases](https://github.com/%s/releases/tag/%s)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
   signed-release:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_release && github.ref == 'refs/heads/main'
     needs: verify
     runs-on: ubuntu-latest
     permissions:

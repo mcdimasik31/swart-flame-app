@@ -14,6 +14,36 @@ data class Author(val name: String, val bioRu: String, val bioEn: String, val ph
 data class Catalog(val news: List<Entry>, val books: List<Entry>, val tracks: List<Entry>, val author: Author) {
     companion object {
         fun load(context: Context): Catalog = parse(context.assets.open("catalog.json").bufferedReader().use { it.readText() })
+        fun parseValidated(source: String): Catalog {
+            val root = JSONObject(source)
+            require(root.optInt("schemaVersion", -1) == 1) { "Unsupported catalog schema" }
+            for (key in listOf("news", "books", "tracks")) {
+                val arr = root.getJSONArray(key)
+                require(arr.length() <= 2000) { "Too many entries" }
+                val ids = mutableSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    val item = arr.getJSONObject(i)
+                    val id = item.getString("id")
+                    require(id.isNotBlank() && id.length <= 160 && ids.add(id)) { "Invalid or duplicate ID" }
+                    require(item.optString("titleRu").isNotBlank() || item.optString("titleEn").isNotBlank()) { "Missing title" }
+                    for (field in listOf("image", "read", "buy", "audio")) {
+                        val value = item.optString(field)
+                        require(value.isBlank() || safeHttps(value)) { "Invalid content URL" }
+                    }
+                }
+            }
+            val author = root.getJSONObject("author")
+            require(author.getString("name").isNotBlank()) { "Missing author name" }
+            val photo = author.optString("photo")
+            require(photo.isBlank() || safeHttps(photo))
+            val links = author.getJSONArray("links")
+            require(links.length() <= 100)
+            for (i in 0 until links.length()) {
+                val link = links.getJSONObject(i)
+                require(link.getString("label").isNotBlank() && safeHttps(link.getString("url")))
+            }
+            return parse(source)
+        }
         fun parse(source: String): Catalog {
             val root = JSONObject(source)
             fun entries(key: String): List<Entry> {

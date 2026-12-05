@@ -72,14 +72,42 @@ fun SwartFlame(prefs: Preferences) {
     val dark = when(settings.theme) { "system" -> isSystemInDarkTheme(); "light" -> false; else -> true }
     val scope = rememberCoroutineScope()
     var tab by rememberSaveable { mutableIntStateOf(0) }
+    val store = remember { CatalogStore(ctx.applicationContext) }
     var catalog by remember { mutableStateOf<Catalog?>(null) }
     var failed by remember { mutableStateOf(false) }
     var retry by remember { mutableIntStateOf(0) }
+    var status by remember { mutableStateOf(CatalogStatus.LOCAL) }
+    var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(retry) {
         failed = false
-        try { catalog = withContext(Dispatchers.IO) { Catalog.load(ctx) } }
-        catch (e: CancellationException) { throw e }
-        catch (e: Exception) { failed = true }
+        refreshing = true
+        try {
+            if (catalog == null) {
+                val initial = withContext(Dispatchers.IO) { store.initial() }
+                catalog = initial.catalog
+                status = initial.status
+            }
+            if (store.configured) {
+                status = CatalogStatus.SYNCING
+                val fresh = withContext(Dispatchers.IO) { store.refresh() }
+                catalog = fresh.catalog
+                status = fresh.status
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            failed = catalog == null
+            status = CatalogStatus.OFFLINE
+        } finally {
+            refreshing = false
+        }
+    }
+    val syncLabel = when (status) {
+        CatalogStatus.LOCAL -> tr(ru,"Локальный каталог","Local catalog")
+        CatalogStatus.CACHED -> tr(ru,"Сохранённый каталог","Saved catalog")
+        CatalogStatus.SYNCING -> tr(ru,"Синхронизация…","Syncing…")
+        CatalogStatus.ONLINE -> tr(ru,"Каталог обновлён","Catalog up to date")
+        CatalogStatus.OFFLINE -> tr(ru,"Нет связи · сохранённые данные","Offline · saved content")
     }
     var controller by remember { mutableStateOf<MediaController?>(null) }
     DisposableEffect(Unit) {
@@ -99,12 +127,17 @@ fun SwartFlame(prefs: Preferences) {
             topBar = { TopAppBar(title = { Row(verticalAlignment = Alignment.CenterVertically) {
                 Image(painterResource(R.drawable.brand_logo), null, Modifier.size(46.dp), contentScale = ContentScale.Fit)
                 Spacer(Modifier.width(10.dp)); Column { Text("Swart Flame", fontWeight = FontWeight.Bold); Text(tr(ru,"Черное Пламя","Books • Music • Creativity"), style = MaterialTheme.typography.labelSmall) }
-            } }) },
+            } }, actions = {
+                if (store.configured) {
+                    if (refreshing) CircularProgressIndicator(Modifier.padding(12.dp).size(24.dp), strokeWidth = 2.dp)
+                    else IconButton(onClick = { retry++ }) { Icon(Icons.Default.Refresh, tr(ru,"Обновить контент","Refresh content")) }
+                }
+            }) },
             bottomBar = { Column { if (tab != 2) MiniPlayer(controller, ru) { tab = 2 }; NavigationBar { tabs.forEachIndexed { index, label -> NavigationBarItem(selected = tab == index, onClick = { tab = index }, icon = { Icon(icons[index], null) }, label = { Text(label, maxLines = 1, style = MaterialTheme.typography.labelSmall) }) } } } }
         ) { padding ->
             Box(Modifier.fillMaxSize().padding(padding)) {
                 Crossfade(targetState = tab, label = "tab") { page ->
-                    if (page == 4) SettingsPage(ru,settings,{ scope.launch { prefs.theme(it) } },{ scope.launch { prefs.language(it) } },notifyToggle)
+                    if (page == 4) SettingsPage(ru,settings,{ scope.launch { prefs.theme(it) } },{ scope.launch { prefs.language(it) } },notifyToggle,store.configured,syncLabel,refreshing,{ retry++ })
                     else if (failed) Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) { Text(tr(ru,"Не удалось загрузить каталог","Catalog unavailable")); Button(onClick = { retry++ }) { Text(tr(ru,"Повторить","Retry")) } }
                     else if (catalog == null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                     else catalog?.let { c -> when(page) {
@@ -183,9 +216,15 @@ private fun openLink(ctx: android.content.Context, url: String, ru: Boolean) { i
         item{Card(Modifier.fillMaxWidth()){Column(Modifier.fillMaxWidth().padding(24.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(12.dp)){BrandImage(author.photo,Modifier.size(150.dp));Text(author.name,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold);Text(tr(ru,"Биография","Biography"),style=MaterialTheme.typography.titleLarge);Text((if(ru)author.bioRu.ifBlank{author.bioEn}else author.bioEn.ifBlank{author.bioRu}).ifBlank{tr(ru,"Биография будет добавлена позже.","Biography will be added later.")});author.links.forEach{(label,url)->OutlinedButton(onClick={openLink(ctx,url,ru)}){Text(label.ifBlank{url})}}}}}
     }
 }
-@Composable private fun SettingsPage(ru:Boolean,s:Settings,theme:(String)->Unit,language:(String)->Unit,notifications:(Boolean)->Unit){
+@Composable private fun SettingsPage(ru:Boolean,s:Settings,theme:(String)->Unit,language:(String)->Unit,notifications:(Boolean)->Unit,configured:Boolean,syncLabel:String,refreshing:Boolean,refresh:()->Unit){
     LazyColumn(Modifier.fillMaxSize(),contentPadding=PaddingValues(18.dp),verticalArrangement=Arrangement.spacedBy(14.dp)){
         item{Header(tr(ru,"Настройки","Settings"),tr(ru,"Персонализация","Personalization"))}
+        item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(tr(ru,"Обновление контента","Content sync"), style = MaterialTheme.typography.titleLarge)
+            Text(syncLabel)
+            if (configured) OutlinedButton(onClick = refresh, enabled = !refreshing) { Text(tr(ru,"Обновить сейчас","Refresh now")) }
+            else Text(tr(ru,"Сервер каталога пока не подключён.","Catalog server is not configured yet."), style = MaterialTheme.typography.bodySmall)
+        } } }
         item{Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(tr(ru,"Оформление","Appearance"),style=MaterialTheme.typography.titleLarge);listOf("dark" to tr(ru,"Тёмная","Dark"),"light" to tr(ru,"Светлая","Light"),"system" to tr(ru,"Системная","System")).forEach{(v,l)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=s.theme==v,onClick={theme(v)});Text(l)}}}}}
         item{Card(Modifier.fillMaxWidth()){Column(Modifier.padding(16.dp)){Text(tr(ru,"Язык","Language"),style=MaterialTheme.typography.titleLarge);listOf("ru" to "Русский","en" to "English","system" to tr(ru,"Системный","System")).forEach{(v,l)->Row(verticalAlignment=Alignment.CenterVertically){RadioButton(selected=s.language==v,onClick={language(v)});Text(l)}}}}}
         item{Card(Modifier.fillMaxWidth()){Row(Modifier.padding(16.dp),verticalAlignment=Alignment.CenterVertically){Column(Modifier.weight(1f)){Text(tr(ru,"Уведомления","Notifications"),style=MaterialTheme.typography.titleMedium);Text(tr(ru,"Предпочтение для будущих уведомлений. Push пока не подключён.","Preference for future notifications. Push is not connected yet."),style=MaterialTheme.typography.bodySmall)};Switch(checked=s.notifications,onCheckedChange=notifications)}}}
