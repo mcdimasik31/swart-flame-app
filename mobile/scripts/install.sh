@@ -1,5 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
-npm install
-npx expo install react-native-reanimated react-native-worklets react-native-svg react-native-safe-area-context expo-font expo-audio expo-document-picker expo-notifications expo-haptics expo-image expo-splash-screen expo-build-properties expo-system-ui expo-constants expo-localization @react-native-async-storage/async-storage @react-native-community/slider
+# Resolve the native module matrix from the exact Expo release before npm resolves peers.
+tmp="$(mktemp -d)"
+trap 'rm -rf "$tmp"' EXIT
+expo_version="$(node -p "require('./package.json').dependencies.expo")"
+npm pack "expo@$expo_version" --pack-destination "$tmp" --silent
+tar -xzf "$tmp/expo-$expo_version.tgz" -C "$tmp" package/bundledNativeModules.json
+node scripts/resolve-deps.cjs "$tmp/package/bundledNativeModules.json"
+if [ -f package-lock.json ]; then
+  npm ci --no-audit --no-fund
+else
+  npm install --no-audit --no-fund
+fi
 npx expo install --check
+npm ls react react-native react-native-svg expo-asset expo-constants lucide-react-native

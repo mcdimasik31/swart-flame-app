@@ -6,10 +6,12 @@ module.exports = ({ config }) => ({
   orientation: "default",
   userInterfaceStyle: "automatic",
   icon: "./assets/brand.png",
+  platforms: ["android"],
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
     versionCode: 2,
-    allowBackup: false
+    allowBackup: false,
+    blockedPermissions: ["android.permission.RECORD_AUDIO"]
   },
   plugins: [
     ["expo-build-properties", {android:{minSdkVersion:26,compileSdkVersion:36,targetSdkVersion:36,buildToolsVersion:"36.0.0"}}],

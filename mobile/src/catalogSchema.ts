@@ -1,0 +1,19 @@
+import {z} from 'zod';
+export function safeHttps(value:string):boolean {
+ try { const u=new URL(value);return u.protocol==='https:' && !!u.hostname && !u.username && !u.password; } catch{return false;}
+}
+const link=z.string().max(4096).refine(v=>v===''||safeHttps(v));
+const entry=z.object({id:z.string().trim().min(1).max(160),titleRu:z.string().default(''),titleEn:z.string().default(''),
+ bodyRu:z.string().default(''),bodyEn:z.string().default(''),image:link.default(''),date:z.string().default(''),
+ read:link.default(''),buy:link.default(''),audio:link.default('')}).refine(v=>!!(v.titleRu.trim()||v.titleEn.trim()));
+const entries=z.array(entry).max(2000).refine(a=>new Set(a.map(x=>x.id)).size===a.length);
+export const schema=z.object({schemaVersion:z.literal(1),news:entries,books:entries,tracks:entries,
+ author:z.object({name:z.string().trim().min(1),bioRu:z.string().default(''),bioEn:z.string().default(''),photo:link.default(''),
+ links:z.array(z.object({label:z.string().trim().min(1),url:link.refine(v=>v!=='')})).max(100)})});
+export type Catalog=z.infer<typeof schema>;
+export type Entry=z.infer<typeof entry>;
+export const MAX_CATALOG_BYTES=2*1024*1024;
+export function parseCatalog(text:string):Catalog{
+ if(text.length>MAX_CATALOG_BYTES||new TextEncoder().encode(text).length>MAX_CATALOG_BYTES)throw new Error('Catalog too large');
+ return schema.parse(JSON.parse(text));
+}

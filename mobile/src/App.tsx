@@ -10,9 +10,10 @@ import {useAudioPlayer,useAudioPlayerStatus,setAudioModeAsync} from 'expo-audio'
 import {getLocales} from 'expo-localization';
 import Slider from '@react-native-community/slider';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {BookOpen,Heart,Headphones,Newspaper,UserRound,RefreshCw,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat,ExternalLink,Share2,FolderOpen,Check} from 'lucide-react-native';
+import {Heart,RefreshCw,Search,Play,Pause,SkipBack,SkipForward,Shuffle,Repeat} from 'lucide-react-native';
 import Animated,{FadeIn} from 'react-native-reanimated';
 import {fonts} from './fonts';
+import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,palette,Theme} from './theme';
 import FlameNav from './FlameNav';
 import {Catalog,Entry,initialCatalog,readCache,fetchCatalog,configured,safeHttps,title,body} from './catalog';
@@ -36,7 +37,7 @@ function Card({theme,children,style}:{theme:Theme;children:React.ReactNode;style
  return <View style={[styles.card,{backgroundColor:theme.surface,borderColor:theme.line},style]}>{children}</View>;
 }
 function Action({label,onPress,secondary=false,theme,disabled=false}:{label:string;onPress:()=>void;secondary?:boolean;theme:Theme;disabled?:boolean}){
- return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({pressed})=>[styles.action,{backgroundColor:secondary?theme.surface:gold,borderColor:secondary?theme.line:gold,opacity:disabled?.4:pressed?.7:1}]}><Text style={{fontFamily:font.semi,fontSize:13,color:secondary?theme.text:charcoal,textAlign:'center'}}>{label}</Text></Pressable>;
+ return <Pressable accessibilityRole="button" disabled={disabled} onPress={onPress} style={({pressed})=>[styles.action,{backgroundColor:secondary?theme.surface:gold,borderColor:secondary?theme.line:gold,opacity:disabled?0.4:pressed?0.7:1}]}><Text style={{fontFamily:font.semi,fontSize:13,color:secondary?theme.text:charcoal,textAlign:'center'}}>{label}</Text></Pressable>;
 }
 function Art({url='',style}:{url?:string;style?:any}){
  return <Image source={safeHttps(url)?{uri:url}:brand} placeholder={brand} contentFit={safeHttps(url)?'cover':'contain'} transition={180} cachePolicy="memory-disk" style={[{backgroundColor:'#090909',borderRadius:12},style]}/>;
@@ -78,6 +79,7 @@ function Shell(){
  const [selected,setSelected]=useState(0);
  const sys=useColorScheme(),ru=prefs.lang==='ru'||(prefs.lang==='system'&&getLocales()[0]?.languageCode==='ru');
  const theme=palette(prefs.theme==='dark'||(prefs.theme==='system'&&sys==='dark'));
+ const reducedMotion=useReducedMotion();
  const [track,setTrack]=useState<Track|null>(null),[queue,setQueue]=useState<Track[]>([]),[shuffle,setShuffle]=useState(false),[repeat,setRepeat]=useState(0);
  const player=useAudioPlayer(null,{updateInterval:400});const status=useAudioPlayerStatus(player);
  const busy=useRef(false),mounted=useRef(true);
@@ -98,9 +100,10 @@ function Shell(){
  const playing=status.playing;
  const togglePlay=()=>{if(!track)return;if(playing)player.pause();else player.play();};
  const syncLabel=refreshing?t(ru,'Синхронизация…','Syncing…'):sync==='online'?t(ru,'Каталог обновлён','Catalog updated'):sync==='offline'?t(ru,'Нет связи · сохранённые данные','Offline · saved content'):configured?t(ru,'Сохранённый каталог','Saved catalog'):t(ru,'Сервер пока не подключён','Server not configured');
+ useEffect(()=>{if(ready)void SplashScreen.hideAsync().catch(()=>{});},[ready]);
  if(!ready)return <View style={{flex:1,backgroundColor:theme.background,justifyContent:'center'}}><ActivityIndicator color={gold}/></View>;
  return <SafeAreaView style={{flex:1,backgroundColor:theme.background}} edges={['top','bottom','left','right']}><StatusBar barStyle={theme.dark?'light-content':'dark-content'}/><View style={[styles.header,{borderBottomColor:theme.line}]}><Art style={{width:45,height:45}}/><View style={{flex:1}}><Txt theme={theme} size={20} bold>Swart Flame</Txt><Txt theme={theme} size={11} muted>{t(ru,'Черное Пламя','Books · Music · Creativity')}</Txt></View>{configured&&<Pressable accessibilityLabel={t(ru,'Обновить','Refresh')} onPress={()=>void refresh()} disabled={refreshing} style={{padding:10}}>{refreshing?<ActivityIndicator color={gold}/>:<RefreshCw color={theme.activeText}/>}</Pressable>}</View>
- <Animated.View key={selected} entering={FadeIn.duration(180)} style={{flex:1}}>
+ <Animated.View key={selected} entering={reducedMotion?undefined:FadeIn.duration(180)} style={{flex:1}}>
  {selected===0&&<News catalog={catalog} theme={theme} ru={ru} refreshing={refreshing} refresh={()=>void refresh()}/>}
  {selected===1&&<Books books={catalog.books} theme={theme} ru={ru} favorites={prefs.favorites} toggle={id=>setPrefs(p=>({...p,favorites:p.favorites.includes(id)?p.favorites.filter(x=>x!==id):[...p.favorites,id]}))}/>}
  {selected===2&&<FlatList data={catalog.tracks} keyExtractor={e=>e.id} contentContainerStyle={styles.content} ListHeaderComponent={<View style={{gap:14,marginBottom:14}}><Heading theme={theme} title={t(ru,'Музыка','Music')} sub={t(ru,'Авторские композиции','Original music')}/><View style={styles.hero}><Art url={track?.image} style={{width:166,height:166,alignSelf:'center'}}/><Text style={{color:'white',fontFamily:font.bold,fontSize:18,textAlign:'center'}}>{track?.name||t(ru,'Выбери композицию','Choose a track')}</Text><Slider value={status.currentTime||0} minimumValue={0} maximumValue={status.duration||1} onSlidingComplete={v=>void player.seekTo(v)} disabled={!track||!status.duration} minimumTrackTintColor={gold} maximumTrackTintColor="#555" thumbTintColor={gold}/><View style={[styles.row,{justifyContent:'space-between'}]}><Text style={styles.time}>{clock(status.currentTime)}</Text><Text style={styles.time}>{clock(status.duration)}</Text></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={t(ru,'Предыдущий','Previous')} onPress={()=>navigateTrack(-1)}><SkipBack color={gold}/></Pressable><Pressable accessibilityLabel={playing?t(ru,'Пауза','Pause'):t(ru,'Играть','Play')} onPress={togglePlay} disabled={!track} style={styles.play}>{playing?<Pause color={charcoal}/>:<Play color={charcoal}/>}</Pressable><Pressable accessibilityLabel={t(ru,'Следующий','Next')} onPress={()=>navigateTrack(1)}><SkipForward color={gold}/></Pressable></View><View style={[styles.row,{justifyContent:'center'}]}><Pressable accessibilityLabel={t(ru,'Случайный порядок','Shuffle')} accessibilityState={{selected:shuffle}} onPress={()=>setShuffle(x=>!x)} style={{padding:12}}><Shuffle color={shuffle?gold:'#AAA'}/></Pressable><Pressable accessibilityLabel={t(ru,'Повтор','Repeat')} onPress={()=>setRepeat(x=>(x+1)%3)} style={styles.row}><Repeat color={repeat?gold:'#AAA'}/><Text style={styles.time}>{repeat===1?'1':repeat===2?'∞':'—'}</Text></Pressable></View></View><Action label={t(ru,'Открыть аудиофайл','Open audio file')} theme={theme} secondary onPress={()=>void chooseFile()}/></View>}
@@ -114,7 +117,6 @@ function Shell(){
 }
 export default function App(){
  const [loaded,error]=useFonts(fonts);
- useEffect(()=>{if(loaded||error)void SplashScreen.hideAsync().catch(()=>{});},[loaded,error]);
  if(!loaded&&!error)return null;
  return <SafeAreaProvider><Shell/></SafeAreaProvider>;
 }

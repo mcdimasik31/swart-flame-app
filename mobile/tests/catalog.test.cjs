@@ -1,0 +1,13 @@
+const test=require('node:test');
+const assert=require('node:assert/strict');
+const {parseCatalog,safeHttps,MAX_CATALOG_BYTES}=require('../src/catalogSchema.ts');
+const empty=require('../src/catalog.local.json');
+const example=()=>({...empty,books:[{id:'one',titleRu:'Книга',read:'https://example.com/book'}]});
+test('local fallback is valid',()=>assert.equal(parseCatalog(JSON.stringify(empty)).author.name,'Swart Flame'));
+test('valid catalog preserves Cyrillic and HTTPS',()=>assert.equal(parseCatalog(JSON.stringify(example())).books[0].titleRu,'Книга'));
+test('rejects duplicate IDs',()=>{const v=example();v.books.push({...v.books[0]});assert.throws(()=>parseCatalog(JSON.stringify(v)));});
+test('rejects blank IDs',()=>{const v=example();v.books[0].id='   ';assert.throws(()=>parseCatalog(JSON.stringify(v)));});
+test('rejects missing sections',()=>{const v=example();delete v.tracks;assert.throws(()=>parseCatalog(JSON.stringify(v)));});
+test('rejects unsupported schema',()=>assert.throws(()=>parseCatalog(JSON.stringify({...empty,schemaVersion:2}))));
+test('rejects unsafe URLs',()=>{for(const u of ['http://example.com','javascript:alert(1)','file:///tmp','https://user:pass@example.com']){assert.equal(safeHttps(u),false);const v=example();v.books[0].read=u;assert.throws(()=>parseCatalog(JSON.stringify(v)));}});
+test('rejects oversized UTF-8 data',()=>assert.throws(()=>parseCatalog('я'.repeat(MAX_CATALOG_BYTES/2+1)),/too large/));

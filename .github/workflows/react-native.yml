@@ -27,7 +27,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '22.22.0'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -38,6 +38,7 @@ jobs:
       - name: Подготовка логотипа
         run: |
           python -m pip install pillow
+          cp content/catalog.example.json mobile/src/catalog.local.json
           python -c "from PIL import Image; im=Image.open('mobile/assets/brand.jpg'); im.convert('RGB').resize((512,512)).save('mobile/assets/brand.png')"
       - name: Совместимые библиотеки Expo
         working-directory: mobile
@@ -46,7 +47,11 @@ jobs:
         working-directory: mobile
         run: |
           npm run typecheck
+          npm test
           npx expo export --platform android --output-dir dist-check
+      - name: Проверка зависимостей
+        working-directory: mobile
+        run: npx --yes expo-doctor
       - name: Генерация Android
         working-directory: mobile
         run: npx expo prebuild --platform android --clean --no-install
