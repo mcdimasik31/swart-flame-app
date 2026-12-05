@@ -157,3 +157,31 @@ export function savePublicCache(patch:PublicCache){
  if(!accountConfigured)return;
  cacheQueue=cacheQueue.then(async()=>{try{const current=await readPublicCache(),next=publicCache.parse({...current,...patch}),s=JSON.stringify(next);if(s.length<2000000)await AsyncStorage.setItem(publicCacheKey,s);}catch{}});
 }
+
+const chapterSchema=z.object({id:z.string().uuid(),book_id:z.string().uuid(),chapter_no:z.number(),title:z.string(),body:z.string()});
+const reviewSchema=z.object({id:z.string().uuid(),display_name:z.string(),stars:z.number(),body:z.string(),created_at:z.string()});
+export type Chapter=z.infer<typeof chapterSchema>;
+export async function readChapters(book:string){return z.array(chapterSchema).parse(await api('/rest/v1/sf_book_chapters?select=id,book_id,chapter_no,title,body&book_id=eq.'+encodeURIComponent(book)+'&order=chapter_no&limit=100'));}
+export async function readReviews(book:string){return z.array(reviewSchema).parse(await api('/rest/v1/rpc/sf_book_reviews_public',{method:'POST',body:JSON.stringify({p_book:book})}));}
+export async function submitReview(book:string,stars:number,body:string){await studioRpc('sf_book_review_submit',{p_book:book,p_stars:stars,p_body:body});}
+export async function saveChapter(book:string,no:number,title:string,body:string){await studioRpc('sf_book_save_chapter',{p_book:book,p_no:no,p_title:title,p_body:body});}
+export async function deleteChapter(id:string){await studioRpc('sf_book_delete_chapter',{p_id:id});}
+export async function reviewQueue(){return z.array(z.object({id:z.string(),book_title:z.string(),display_name:z.string(),stars:z.number(),body:z.string(),state:z.string()})).parse(await studioRpc('sf_book_review_queue'));}
+export async function moderateReview(id:string,approved:boolean){await studioRpc('sf_book_review_moderate',{p_id:id,p_approved:approved});}
+const variantSchema=z.object({id:z.string().uuid(),product_id:z.string().uuid(),label:z.string(),price_kopecks:z.number().int(),stock:z.number().int(),active:z.boolean()});
+export type ShopVariant=z.infer<typeof variantSchema>;
+export async function shopVariants(admin=false){return z.array(variantSchema).parse(await (admin?studioRpc('sf_shop_variants_admin'):api('/rest/v1/sf_shop_variants?select=id,product_id,label,price_kopecks,stock,active&order=label&limit=1000')));}
+export async function saveVariant(id:string|null,product:string,label:string,price:number,stock:number,active:boolean){await studioRpc('sf_shop_save_variant',{p_id:id,p_product:product,p_label:label,p_price:price,p_stock:stock,p_active:active});}
+const promoSchema=z.object({code:z.string(),discount:z.number(),expires_at:z.string(),max_uses:z.number(),used:z.number(),active:z.boolean()});
+export async function shopPromos(){return z.array(promoSchema).parse(await studioRpc('sf_shop_promos_admin'));}
+export async function savePromo(code:string,discount:number,expires:string,max:number,active:boolean){await studioRpc('sf_shop_save_promo',{p_code:code,p_discount:discount,p_expires:expires,p_max:max,p_active:active});}
+const shopLine=z.object({id:z.string().uuid(),title:z.string(),label:z.string(),qty:z.number().int(),price_kopecks:z.number().int()});
+const shopQuoteSchema=z.object({subtotal:z.number(),discount:z.number(),total:z.number(),promo:z.string().nullable(),items:z.array(shopLine)});
+export type ShopQuote=z.infer<typeof shopQuoteSchema>;
+export type CartLine={id:string;qty:number};
+export async function shopQuote(items:CartLine[],code:string){return shopQuoteSchema.parse(await studioRpc('sf_shop_quote',{p_items:items,p_code:code}));}
+export async function shopCheckout(items:CartLine[],code:string,request:string,total:number){return z.string().uuid().parse(await studioRpc('sf_shop_checkout',{p_items:items,p_code:code,p_request:request,p_expected_total:total}));}
+const orderSchema=shopQuoteSchema.extend({id:z.string().uuid(),user_id:z.string().uuid(),request_id:z.string().uuid(),state:z.enum(['new','confirmed','completed','cancelled']),created_at:z.string()});
+export type ShopOrder=z.infer<typeof orderSchema>;
+export async function shopOrders(admin=false){return z.array(orderSchema).parse(await studioRpc('sf_shop_orders_list',{p_admin:admin}));}
+export async function changeOrder(id:string,state:ShopOrder['state']){await studioRpc('sf_shop_order_state',{p_id:id,p_state:state});}
