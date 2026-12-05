@@ -8,3 +8,6 @@ test('rejects native modules from the wrong SDK',()=>assert.throws(()=>resolveDe
 test('rejects missing native modules before installing',()=>{const m=matrix();delete m['expo-constants'];assert.throws(()=>resolveDependencies(pkg,m),/Missing Expo SDK dependency/);});
 test('preserves React and Lucide',()=>{const r=resolveDependencies(pkg,matrix());assert.equal(r.dependencies.react,'19.2.3');assert.equal(r.dependencies['lucide-react-native'],'0.544.0');});
 test('resolution is deterministic and idempotent',()=>{const r=resolveDependencies(pkg,matrix());assert.deepEqual(resolveDependencies(r,matrix()),r);});
+
+test('selects TypeScript 6.0.3 for SDK 57 even when absent from native matrix',()=>{const r=resolveDependencies({...pkg,devDependencies:{typescript:'~5.9.2'}},matrix());assert.equal(r.devDependencies.typescript,'~6.0.3');});
+test('uses SDK development tool versions when present',()=>{const r=resolveDependencies(pkg,{...matrix(),typescript:'~6.0.3','@types/react':'~19.2.0'});assert.equal(r.devDependencies.typescript,'~6.0.3');assert.equal(r.devDependencies['@types/react'],'~19.2.0');});

@@ -21,6 +21,10 @@ const names=[
 ];
 function resolveDependencies(pkg,native){
   const dependencies={...pkg.dependencies};
+  const devDependencies={...pkg.devDependencies};
+  // Expo also validates development tools, not only native modules.
+  devDependencies.typescript=typeof native.typescript==='string' && native.typescript.trim() ? native.typescript : '~6.0.3';
+  if(typeof native['@types/react']==='string' && native['@types/react'].trim())devDependencies['@types/react']=native['@types/react'];
   for(const name of names){
     const spec=native[name];
     if(typeof spec!=='string'||!spec.trim())throw Error('Missing Expo SDK dependency: '+name);
@@ -33,7 +37,7 @@ function resolveDependencies(pkg,native){
   // Literal specs avoid npm's failing $reference resolution.
   const overrides={...pkg.overrides};
   for(const name of ['expo-asset','expo-constants'])overrides[name]=dependencies[name];
-  return {...pkg,dependencies,overrides};
+  return {...pkg,dependencies,devDependencies,overrides};
 }
 if(require.main===module){
   const native=JSON.parse(fs.readFileSync(process.argv[2],'utf8'));
@@ -42,6 +46,7 @@ if(require.main===module){
   fs.writeFileSync('package.json',JSON.stringify(next,null,2)+'\n');
   console.log('Resolved Expo dependency matrix:');
   console.log(JSON.stringify(next.dependencies,null,2));
+  console.log('Development tools:',JSON.stringify(next.devDependencies));
   console.log('Literal overrides:',JSON.stringify(next.overrides));
 }
 module.exports={resolveDependencies,names};

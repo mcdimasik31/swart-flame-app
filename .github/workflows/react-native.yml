@@ -49,12 +49,15 @@ jobs:
       - name: Совместимые библиотеки Expo
         working-directory: mobile
         run: bash scripts/install.sh
-      - name: TypeScript и Metro
+      - name: Проверка TypeScript
         working-directory: mobile
-        run: |
-          npm run typecheck
-          npm test
-          npx expo export --platform android --output-dir dist-check
+        run: npm run typecheck
+      - name: Автоматические тесты
+        working-directory: mobile
+        run: npm test
+      - name: Сборка JS-бандла Metro
+        working-directory: mobile
+        run: npx expo export --platform android --output-dir dist-check
       - name: Проверка зависимостей
         working-directory: mobile
         run: npx --yes expo-doctor
