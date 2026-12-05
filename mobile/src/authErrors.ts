@@ -1,9 +1,11 @@
 // Do not expose raw server responses, tokens, emails or passwords in the UI.
 export class ApiError extends Error {
- constructor(public readonly status:number,public readonly code:string='',public readonly operation:string=''){super('API '+status);}
+ readonly status:number;readonly code:string;readonly operation:string;
+ constructor(status:number,code:string='',operation:string=''){super('API '+status);this.status=status;this.code=code;this.operation=operation;}
 }
 export class ConnectionError extends Error {
- constructor(public readonly reason:'timeout'|'network'){super(reason);}
+ readonly reason:'timeout'|'network';
+ constructor(reason:'timeout'|'network'){super(reason);this.reason=reason;}
 }
 export function parseApiError(status:number,raw:unknown,operation:string){
  let code='';
