@@ -1,3 +1,14 @@
+# Swart Flame — React Native
+
+Основной проект: mobile/. Резервная Kotlin-версия сохранена в ветке legacy-kotlin; файлы старой версии оставлены для миграции. Новая сборка использует React 19.2, React Native 0.86, Expo SDK 57, TypeScript, Reanimated, SVG, Lucide, Montserrat (18 начертаний), Zod, AsyncStorage, Expo Image и Expo Audio.
+
+Локально: Node 22, JDK 17, Android SDK 36. Подготовьте PNG из mobile/assets/brand.jpg (512x512), затем cd mobile && bash scripts/install.sh && npm run typecheck && npx expo prebuild --platform android && cd android && ./gradlew :app:assembleRelease. CI самостоятельно устанавливает совместимые версии Expo и создаёт Android-проект. Lockfile создаётся при установке, пока не закреплён в Git.
+
+Workflow React Native — APK публикует автономные preview APK в Releases. Production: вручную включить publish_release после настройки постоянного ключа (см. ниже). Прежний Kotlin workflow выключен для push. Идентификаторы сохранены: com.swartflame.app и .debug; versionCode 2. Миграция форматов настроек DataStore → AsyncStorage не реализована, а совместимость тестовых подписей между сборками не гарантируется. Официальный production APK ещё не выходил. Expo Audio поддерживает экран блокировки; переходы очереди через JS требуют проверки в фоне на устройстве. Серверный адрес и Push пока не настроены.
+
+
+---
+
 # Swart Flame / Черное Пламя
 
 Независимое Android-приложение автора: новости, книги, музыка, биография и настройки.

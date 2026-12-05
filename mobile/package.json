@@ -1,0 +1,23 @@
+{
+  "name": "swart-flame-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "main": "index.js",
+  "scripts": {
+    "start": "expo start",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.cjs"
+  },
+  "dependencies": {
+    "expo": "~57.0.17",
+    "react": "19.2.3",
+    "react-native": "0.86.3",
+    "@expo-google-fonts/montserrat": "^0.4.0",
+    "lucide-react-native": "^0.468.0",
+    "zod": "^4.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "~19.2.0",
+    "typescript": "~5.9.2"
+  }
+}

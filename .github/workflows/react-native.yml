@@ -1,0 +1,98 @@
+name: React Native — APK
+on:
+  push:
+    branches: [main]
+    paths: ['mobile/**', 'content/**', '.github/workflows/react-native.yml']
+  workflow_dispatch:
+    inputs:
+      publish_release:
+        description: 'Подписанный production APK (постоянный ключ)'
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    env:
+      CI: '1'
+      SF_CATALOG_URL: ${{ vars.SF_CATALOG_URL }}
+      SF_PRODUCTION: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && '1' || '0' }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Подготовка логотипа
+        run: |
+          python -m pip install pillow
+          python -c "from PIL import Image; im=Image.open('mobile/assets/brand.jpg'); im.convert('RGB').resize((512,512)).save('mobile/assets/brand.png')"
+      - name: Совместимые библиотеки Expo
+        working-directory: mobile
+        run: bash scripts/install.sh
+      - name: TypeScript и Metro
+        working-directory: mobile
+        run: |
+          npm run typecheck
+          npx expo export --platform android --output-dir dist-check
+      - name: Генерация Android
+        working-directory: mobile
+        run: npx expo prebuild --platform android --clean --no-install
+      - name: Сборка автономного APK
+        working-directory: mobile/android
+        run: |
+          if [ "$SF_PRODUCTION" = "1" ]; then
+            printf '\nandroid.buildTypes.release.signingConfig = null\n' >> app/build.gradle
+          fi
+          chmod +x gradlew
+          ./gradlew --no-daemon :app:assembleRelease
+      - name: Постоянная production-подпись
+        if: env.SF_PRODUCTION == '1'
+        env:
+          SF_KEYSTORE_BASE64: ${{ secrets.SF_KEYSTORE_BASE64 }}
+          SF_STORE_PASSWORD: ${{ secrets.SF_STORE_PASSWORD }}
+          SF_KEY_ALIAS: ${{ secrets.SF_KEY_ALIAS }}
+          SF_KEY_PASSWORD: ${{ secrets.SF_KEY_PASSWORD }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          : "${SF_KEYSTORE_BASE64:?Missing permanent release key}" "${SF_STORE_PASSWORD:?Missing store password}" "${SF_KEY_ALIAS:?Missing alias}" "${SF_KEY_PASSWORD:?Missing key password}"
+          umask 077
+          printf '%s' "$SF_KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/sf-release.p12"
+          trap 'rm -f "$RUNNER_TEMP/sf-release.p12"' EXIT
+          mkdir -p dist
+          "$ANDROID_HOME/build-tools/36.0.0/zipalign" -f -P 16 4 mobile/android/app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/aligned.apk"
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" sign --ks "$RUNNER_TEMP/sf-release.p12" --ks-key-alias "$SF_KEY_ALIAS" --ks-pass env:SF_STORE_PASSWORD --key-pass env:SF_KEY_PASSWORD --out dist/Swart-Flame-1.0.0.apk "$RUNNER_TEMP/aligned.apk"
+      - name: Тестовый APK
+        if: env.SF_PRODUCTION != '1'
+        run: |
+          mkdir -p dist
+          cp mobile/android/app/build/outputs/apk/release/app-release.apk dist/Swart-Flame-React-preview.apk
+      - name: Проверка подписи и публикация
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk
+          (cd dist && sha256sum *.apk > SHA256SUMS.txt)
+          if [ "$SF_PRODUCTION" = "1" ]; then
+            tag=v1.0.0
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Swart Flame 1.0.0" --notes "Production APK, permanent signing key."
+          else
+            tag="react-preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Swart Flame — React Native #$GITHUB_RUN_NUMBER" --notes "Standalone preview APK; debug application ID and test signing. Not a production update."
+          fi
+          printf '### APK\n[Скачать](https://github.com/%s/releases/tag/%s)\n' "$GITHUB_REPOSITORY" "$tag" >> "$GITHUB_STEP_SUMMARY"
