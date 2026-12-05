@@ -4,12 +4,12 @@ module.exports = ({ config }) => ({
   slug: "swart-flame",
   version: "1.0.0",
   orientation: "default",
-  userInterfaceStyle: "automatic",
+  userInterfaceStyle: "dark",
   icon: "./assets/brand.png",
   platforms: ["android"],
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
-    versionCode: 2,
+    versionCode: 3,
     allowBackup: false,
     blockedPermissions: ["android.permission.RECORD_AUDIO"]
   },

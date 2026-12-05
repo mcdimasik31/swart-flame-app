@@ -15,7 +15,6 @@ const names=[
   "expo-build-properties",
   "expo-system-ui",
   "expo-constants",
-  "expo-localization",
   "@react-native-async-storage/async-storage",
   "@react-native-community/slider"
 ];
