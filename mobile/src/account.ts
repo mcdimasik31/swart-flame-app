@@ -269,3 +269,15 @@ const styleSchema=z.object({frame:z.enum(['','frame_ember','frame_guardian','fra
 export type ProfileStyle=z.infer<typeof styleSchema>;
 export async function myStyle(){return styleSchema.parse(await studioRpc('sf_my_style'));}
 export async function equipStyle(slot:keyof ProfileStyle,id:string){await studioRpc('sf_equip_style',{p_slot:slot,p_id:id});}
+
+const loreBase=z.object({id:z.string(),category:z.enum(['history','characters','places','artifacts','chronology']),title:z.string(),body:z.string(),image:z.string(),min_xp:z.number().int()});
+export type LoreCategory=z.infer<typeof loreBase>['category'];
+export async function loreList(signedIn:boolean){return z.array(loreBase.extend({locked:z.boolean()})).parse(await publicRpc('sf_lore_list',{},signedIn));}
+export async function loreAdmin(){return z.array(loreBase.extend({published:z.boolean()})).parse(await studioRpc('sf_lore_admin'));}
+export async function loreSave(id:string|null,category:LoreCategory,title:string,body:string,image:string,minXp:number,published:boolean){await studioRpc('sf_lore_save',{p_id:id,p_category:category,p_title:title,p_body:body,p_image:image,p_min_xp:minXp,p_published:published});}
+const pollSchema=z.object({id:z.string(),question:z.string(),options:z.array(z.string()),closed:z.boolean(),closes_at:z.string(),mine:z.number().int().nullable(),counts:z.array(z.number()).nullable()});
+export async function pollGet(post:string,signedIn:boolean){return pollSchema.nullable().parse(await publicRpc('sf_poll_get',{p_post:post},signedIn));}
+export async function pollVote(id:string,choice:number){await studioRpc('sf_poll_vote',{p_id:id,p_choice:choice});}
+export async function pollCreate(post:string,question:string,options:string[],closes:string){await studioRpc('sf_poll_create',{p_post:post,p_question:question,p_options:options,p_closes:closes});}
+export async function pollsAdmin(){return z.array(z.object({id:z.string(),question:z.string(),post_id:z.string(),closes_at:z.string(),closed:z.boolean(),votes:z.number()})).parse(await studioRpc('sf_polls_admin'));}
+export async function pollClose(id:string){await studioRpc('sf_poll_close',{p_id:id});}

@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/016_lore_polls.sql'),'utf8');
+test('unpublished and locked lore remain server protected',()=>{assert.match(sql,/where published/);assert.match(sql,/case when l.min_xp<=xp_total then l.body else '' end/);assert.match(sql,/revoke all on public.sf_lore/);assert.match(sql,/perform public.sf_require_creator\(\)/);});
+test('single vote per verified user and results withheld before voting',()=>{assert.match(sql,/primary key\(poll_id,user_id\)/);assert.match(sql,/on conflict\(poll_id,user_id\) do nothing/);assert.match(sql,/sf_require_verified\(\)/);assert.match(sql,/p.closed or p.closes_at<=now()/);assert.match(sql,/else null end/);});

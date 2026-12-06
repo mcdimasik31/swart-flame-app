@@ -15,6 +15,7 @@ export const sections=[
  {id:'tournament',label:'Турнир',Icon:Trophy},
  {id:'game',label:'Игра',Icon:Gamepad2},
  {id:'music',label:'Музыка',Icon:Music},
+ {id:'lore',label:'Энциклопедия',Icon:BookOpen},
  {id:'creator',label:'Создатель',Icon:UserRound},
  {id:'contacts',label:'Контакты',Icon:Contact},
  {id:'search',label:'Поиск',Icon:Search},
