@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/017_social_connections.sql'),'utf8');
+test('directory is opt in and connection writes are private',()=>{assert.match(sql,/discoverable boolean not null default false/);assert.match(sql,/pref.discoverable/);assert.match(sql,/sf_require_verified\(\)/);assert.match(sql,/revoke all on public.sf_social_preferences/);assert.doesNotMatch(sql,/u\.email|avatar/);});
+test('friendship requires recipient consent and blocked pairs cannot reconnect',()=>{assert.match(sql,/least\(requester,recipient\),greatest\(requester,recipient\)/);assert.match(sql,/set accepted=true where requester=p_target and recipient=uid/);assert.match(sql,/sf_social_blocks b where \(b.blocker=uid and b.target=p_target\)/);assert.match(sql,/pg_advisory_xact_lock/);});

@@ -281,3 +281,9 @@ export async function pollVote(id:string,choice:number){await studioRpc('sf_poll
 export async function pollCreate(post:string,question:string,options:string[],closes:string){await studioRpc('sf_poll_create',{p_post:post,p_question:question,p_options:options,p_closes:closes});}
 export async function pollsAdmin(){return z.array(z.object({id:z.string(),question:z.string(),post_id:z.string(),closes_at:z.string(),closed:z.boolean(),votes:z.number()})).parse(await studioRpc('sf_polls_admin'));}
 export async function pollClose(id:string){await studioRpc('sf_poll_close',{p_id:id});}
+
+const socialSchema=z.object({visible:z.boolean(),blocked:z.array(z.object({id:z.string(),name:z.string()})),people:z.array(z.object({id:z.string(),name:z.string(),following:z.boolean(),follows_me:z.boolean(),friendship:z.enum(['none','incoming','outgoing','friend'])}))});
+export type SocialData=z.infer<typeof socialSchema>;
+export async function socialList(query=''){return socialSchema.parse(await studioRpc('sf_social_list',{p_query:query}));}
+export async function socialVisibility(enabled:boolean){await studioRpc('sf_social_visibility',{p_enabled:enabled});}
+export async function socialAction(id:string,action:'follow'|'unfollow'|'request'|'accept'|'remove'|'block'|'unblock'){await studioRpc('sf_social_action',{p_target:id,p_action:action});}
