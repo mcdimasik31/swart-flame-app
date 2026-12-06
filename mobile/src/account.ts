@@ -185,3 +185,27 @@ const orderSchema=shopQuoteSchema.extend({id:z.string().uuid(),user_id:z.string(
 export type ShopOrder=z.infer<typeof orderSchema>;
 export async function shopOrders(admin=false){return z.array(orderSchema).parse(await studioRpc('sf_shop_orders_list',{p_admin:admin}));}
 export async function changeOrder(id:string,state:ShopOrder['state']){await studioRpc('sf_shop_order_state',{p_id:id,p_state:state});}
+
+export async function notifyV2(audience:'self'|'all'|'user',kind:string,title:string,body:string,target:string|null,request:string){
+ return z.object({recipients:z.number().int().nonnegative(),retry_after:z.number().int().positive().optional(),duplicate:z.boolean().optional()}).parse(await studioRpc('sf_studio_notify_v2',{p_audience:audience,p_kind:kind,p_title:title,p_body:body,p_target:target,p_request:request}));
+}
+const questSchema=z.object({id:z.string().uuid(),step_no:z.number(),title:z.string(),task:z.string(),hint:z.string(),state:z.enum(['done','open','locked'])});
+export type QuestStep=z.infer<typeof questSchema>;
+async function publicRpc(name:string,data:Record<string,unknown>={},signedIn=false){return signedIn?studioRpc(name,data):api('/rest/v1/rpc/'+name,{method:'POST',body:JSON.stringify(data)});}
+export async function questList(signedIn:boolean){return z.array(questSchema).parse(await publicRpc('sf_quest_list',{},signedIn));}
+export async function questAnswer(id:string,answer:string){return z.boolean().parse(await studioRpc('sf_quest_answer',{p_id:id,p_answer:answer}));}
+const questAdminSchema=questSchema.omit({state:true}).extend({answer:z.string()});
+export type QuestAdmin=z.infer<typeof questAdminSchema>;
+export async function questAdmin(){return z.array(questAdminSchema).parse(await studioRpc('sf_quest_admin'));}
+export async function questSave(id:string|null,no:number,title:string,task:string,hint:string,answer:string){return studioRpc('sf_quest_save',{p_id:id,p_no:no,p_title:title,p_task:task,p_hint:hint,p_answer:answer});}
+const tournamentSchema=z.object({id:z.string().uuid(),title:z.string(),rules:z.string(),prize:z.string(),starts_at:z.string(),capacity:z.number(),state:z.enum(['registration','playing','finished','cancelled']),registered:z.number(),joined:z.boolean()});
+export type Tournament=z.infer<typeof tournamentSchema>;
+const matchSchema=z.object({id:z.string().uuid(),round_no:z.number(),slot:z.number(),a_name:z.string().nullable(),b_name:z.string().nullable(),winner_name:z.string().nullable()});
+export type TournamentMatch=z.infer<typeof matchSchema>;
+export async function tournamentList(signedIn:boolean){return z.array(tournamentSchema).parse(await publicRpc('sf_tournament_list',{},signedIn));}
+export async function tournamentBracket(id:string){return z.array(matchSchema).parse(await publicRpc('sf_tournament_bracket',{p_id:id}));}
+export async function tournamentJoin(id:string,join:boolean){await studioRpc('sf_tournament_join',{p_id:id,p_join:join});}
+export async function tournamentCreate(title:string,rules:string,prize:string,start:string,capacity:number){return studioRpc('sf_tournament_create',{p_title:title,p_rules:rules,p_prize:prize,p_start:start,p_capacity:capacity});}
+export async function tournamentStart(id:string){await studioRpc('sf_tournament_start',{p_id:id});}
+export async function tournamentResult(id:string,side:1|2){await studioRpc('sf_tournament_result',{p_match:id,p_side:side});}
+export async function tournamentCancel(id:string){await studioRpc('sf_tournament_cancel',{p_id:id});}

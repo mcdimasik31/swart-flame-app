@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/008_quests_tournaments.sql'),'utf8');
+test('quest answers protected; sequential progression',()=>{assert.match(sql,/revoke all on public.sf_quest_steps/);const p=sql.split('function public.sf_quest_answer(')[1].split('$$;')[0];assert.match(p,/sf_require_verified/);assert.match(p,/min\(q.step_no\)/);assert.match(p,/interval '5 seconds'/);});
+test('tournament result creator-only and immutable',()=>{const p=sql.split('function public.sf_tournament_result(')[1].split('$$;')[0];assert.match(p,/sf_require_creator/);assert.match(p,/m.winner is not null/);assert.match(p,/round_no=m.round_no\+1/);});
