@@ -287,3 +287,19 @@ export type SocialData=z.infer<typeof socialSchema>;
 export async function socialList(query=''){return socialSchema.parse(await studioRpc('sf_social_list',{p_query:query}));}
 export async function socialVisibility(enabled:boolean){await studioRpc('sf_social_visibility',{p_enabled:enabled});}
 export async function socialAction(id:string,action:'follow'|'unfollow'|'request'|'accept'|'remove'|'block'|'unblock'){await studioRpc('sf_social_action',{p_target:id,p_action:action});}
+
+export type ExtraReaction='fire'|'applause'|'wow';
+const reactionsSchema=z.object({fire:z.number().int().nonnegative(),applause:z.number().int().nonnegative(),wow:z.number().int().nonnegative(),mine:z.enum(['fire','applause','wow']).nullable()});
+export async function reactionsGet(post:string,signedIn:boolean){return reactionsSchema.parse(await publicRpc('sf_reactions_get',{p_post:post},signedIn));}
+export async function reactionSet(post:string,reaction:ExtraReaction|null){await studioRpc('sf_reaction_set',{p_post:post,p_reaction:reaction});}
+const threadSchema=commentSchema.extend({parent_id:z.string().nullable()});
+export type ThreadComment=z.infer<typeof threadSchema>;
+export async function commentsThread(post:string,signedIn:boolean):Promise<ThreadComment[]>{
+ try{return z.array(threadSchema).parse(await publicRpc('sf_comments_thread',{p_post:post},signedIn));}
+ catch(e){if(!(e instanceof ApiError)||e.code!=='PGRST202')throw e;return (await commentsList(post,signedIn)).map(c=>({...c,parent_id:null}));}
+}
+export async function commentSubmitThread(post:string,body:string,parent:string|null){
+ if(parent===null)return commentSubmit(post,body);
+ await studioRpc('sf_comment_submit_v2',{p_post:post,p_body:body,p_parent:parent});
+}
+export async function commentQueueThread(){return z.array(z.object({id:z.string(),post_title:z.string(),display_name:z.string(),body:z.string(),state:z.string(),pinned:z.boolean(),reports:z.number(),parent_id:z.string().nullable()})).parse(await studioRpc('sf_comment_queue_v2'));}
