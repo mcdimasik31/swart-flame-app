@@ -9,10 +9,11 @@ module.exports = ({ config }) => ({
   platforms: ["android"],
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
-    versionCode: 30,
+    versionCode: 31,
     ...(process.env.SF_GOOGLE_SERVICES_JSON ? {googleServicesFile:'./google-services.json'} : {}),
     adaptiveIcon: {foregroundImage:"./assets/adaptive-icon.png",backgroundColor:"#000000"},
     allowBackup: false,
+    ...(process.env.SF_PRODUCTION === "1" ? {permissions:['android.permission.REQUEST_INSTALL_PACKAGES']} : {}),
     blockedPermissions: ["android.permission.RECORD_AUDIO","android.permission.READ_PHONE_STATE","android.permission.READ_SMS","android.permission.RECEIVE_SMS","android.permission.SEND_SMS"]
   },
   plugins: [
