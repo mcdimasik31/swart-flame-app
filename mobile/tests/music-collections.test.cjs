@@ -1,0 +1,3 @@
+const test=require('node:test');const assert=require('node:assert/strict');const {cleanCollections,orderedTracks,toggleTrack}=require('../src/musicCollections.ts');
+test('playlist persistence validates names and deduplicates tracks',()=>{assert.deepEqual(cleanCollections([{name:' Вечер ',tracks:['a','a',5,'b']},{name:'вечер',tracks:['z']}]),[{name:'Вечер',tracks:['a','b']}]);assert.deepEqual(cleanCollections(null),[]);});
+test('playlist queue preserves chosen order and skips missing tracks',()=>{const a=[{id:'a'},{id:'b'}];assert.deepEqual(orderedTracks(a,['b','missing','a','b']),[a[1],a[0]]);assert.deepEqual(toggleTrack(['a'],'a'),[]);assert.deepEqual(toggleTrack(['a'],'b'),['a','b']);});
