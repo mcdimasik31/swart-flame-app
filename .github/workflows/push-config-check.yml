@@ -1,0 +1,43 @@
+name: Проверка конфигурации Push
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/push-config-check.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Проверка Expo Project ID и Firebase
+        env:
+          SF_EXPO_PROJECT_ID: ${{ vars.SF_EXPO_PROJECT_ID }}
+          SF_GOOGLE_SERVICES_JSON: ${{ secrets.SF_GOOGLE_SERVICES_JSON }}
+        run: |
+          python3 - <<'PY'
+          import os, json, uuid, sys
+          ok = True
+          def report(name, passed):
+              global ok
+              print(('OK: ' if passed else 'ERROR: ') + name)
+              ok = ok and passed
+          try:
+              project_id = uuid.UUID(os.environ.get('SF_EXPO_PROJECT_ID', '').strip())
+              report('Expo Project ID — UUID', project_id.int != 0)
+          except (ValueError, AttributeError):
+              report('Expo Project ID — отсутствует или неверный UUID', False)
+          try:
+              cfg = json.loads(os.environ.get('SF_GOOGLE_SERVICES_JSON', ''))
+              info = cfg.get('project_info', {})
+              report('Firebase project_info', isinstance(info, dict) and bool(info.get('project_id')) and bool(info.get('project_number')))
+              clients = cfg.get('client', [])
+              matching = [c for c in clients if c.get('client_info', {}).get('android_client_info', {}).get('package_name') == 'com.swartflame.app']
+              report('Firebase Android package com.swartflame.app', len(matching) == 1)
+              report('Firebase mobile app ID и API key', len(matching) == 1 and bool(matching[0].get('client_info', {}).get('mobilesdk_app_id')) and any(bool(k.get('current_key')) for k in matching[0].get('api_key', [])))
+          except (ValueError, AttributeError, TypeError):
+              report('Firebase JSON — отсутствует или неверная структура', False)
+          print('Проверка формата не подтверждает доступ к Expo, FCM v1 или доставку Push.')
+          sys.exit(0 if ok else 1)
+          PY
