@@ -10,3 +10,5 @@ test('opt-out or acknowledged prevents email',()=>{assert.equal(shouldEmail({...
 test('recent attempt waits and push is generic',()=>{assert.equal(shouldEmail({...n,push_state:'failed',email_attempt_at:'2026-12-05T11:59:00Z'},now),false);assert.equal(pushPayload({...n,body:'private'}).data.notificationId,'id');assert.ok(!pushPayload({...n,body:'private'}).body.includes('private'));});
 
 test('already sent email never repeats',()=>assert.equal(shouldEmail({...n,push_state:'failed',email_sent_at:'2026-12-05T11:50:00Z'},now),false));
+
+test('new sound channel only for compatible devices',()=>{assert.equal(pushPayload(n).channelId,'news');assert.equal(pushPayload({...n,sound_version:2}).channelId,'sf_v2_news');});

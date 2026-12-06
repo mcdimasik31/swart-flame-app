@@ -49,3 +49,20 @@ else:
 
 # Android requires a starting window; a transparent icon avoids a second visible logo.
 Image.new('RGBA',(96,96),(0,0,0,0)).save(assets/'splash-blank.png')
+
+# Original two-tone chime, synthesized at build time (no external audio).
+import math, struct, wave
+rate=22050
+with wave.open(str(assets/'notification_swart_flame.wav'),'wb') as w:
+    w.setparams((1,2,rate,0,'NONE','not compressed'))
+    frames=bytearray()
+    for i in range(int(rate*.62)):
+        t=i/rate
+        sample=0.0
+        for start,freq in ((0.0,660.0),(.16,990.0)):
+            dt=t-start
+            if 0<=dt<.46:
+                envelope=min(1,dt/.015)*math.exp(-dt*10)*min(1,(.46-dt)/.04)
+                sample+=.22*envelope*(math.sin(2*math.pi*freq*dt)+.25*math.sin(2*math.pi*freq*2*dt))
+        frames.extend(struct.pack('<h',int(max(-1,min(1,sample))*32767)))
+    w.writeframes(frames)

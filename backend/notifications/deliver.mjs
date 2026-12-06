@@ -3,7 +3,7 @@ export function shouldEmail(n,now=Date.now()){
  return !!n.email&&!n.email_sent_at&&!n.acknowledged_at&&(n.push_state==='failed'||now-Date.parse(n.created_at)>=30*60*1000)&&(!n.email_attempt_at||now-Date.parse(n.email_attempt_at)>=15*60*1000);
 }
 export function pushPayload(n){
- return {to:n.device_token,title:'Swart Flame',body:'У вас новое уведомление в приложении.',channelId:n.kind,sound:'default',data:{notificationId:n.id},ttl:1800};
+ return {to:n.device_token,title:'Swart Flame',body:'У вас новое уведомление в приложении.',channelId:n.sound_version===2?'sf_v2_'+n.kind:n.kind,sound:'default',data:{notificationId:n.id},ttl:1800};
 }
 async function main(){
  const {SF_SUPABASE_URL:base,SF_SUPABASE_SERVICE_ROLE_KEY:service,SF_EXPO_ACCESS_TOKEN:expoToken,SF_RESEND_API_KEY:emailKey,SF_EMAIL_FROM:from}=process.env;
@@ -17,7 +17,8 @@ async function main(){
  const db=(path,body,method='POST')=>request(new URL('/rest/v1/'+path,u),{method,headers:{apikey:service,Authorization:'Bearer '+service,'Content-Type':'application/json'},body:JSON.stringify(body)});
  const patch=(id,data)=>db('sf_notices?id=eq.'+encodeURIComponent(id),data,'PATCH');
  const expo=(path,body)=>request('https://exp.host/--/api/v2/push/'+path,{method:'POST',headers:{'Content-Type':'application/json',...(expoToken?{Authorization:'Bearer '+expoToken}:{})},body:JSON.stringify(body)});
- const rows=await db('rpc/sf_delivery_batch',{p_limit:100});
+ const batch=async()=>{try{return await db('rpc/sf_delivery_batch_v2',{p_limit:100});}catch(e){if(!String(e).includes('HTTP 404'))throw e;return db('rpc/sf_delivery_batch',{p_limit:100});}};
+ const rows=await batch();
  let errors=0;
  for(const n of rows){
   try{
@@ -36,7 +37,7 @@ async function main(){
    }
    if(emailKey&&from&&shouldEmail(n)){
     // Re-read consent, current acknowledgment and pending state before email.
-    const current=(await db('rpc/sf_delivery_batch',{p_limit:100})).find(x=>x.id===n.id);
+    const current=(await batch()).find(x=>x.id===n.id);
     if(!current||!shouldEmail(current))continue;
     await patch(n.id,{email_attempt_at:new Date().toISOString()});
     // A generic message avoids exposing personal notification content in email.

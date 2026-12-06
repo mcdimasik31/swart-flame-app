@@ -8,6 +8,7 @@ import {Bell,BookOpen,Gift,Trophy,ShoppingBag,Clock,ShieldCheck,Mail,Image as Im
 import {z} from 'zod';
 import {Profile,authorized,accountConfigured} from './account';
 import {useDialog} from './Dialog';
+import {channelId,soundFile,newNotices,NoticeSnapshot} from './noticeSnapshot';
 import {charcoal,gold,font} from './theme';
 const permissionKey='sf.permissions.intro.v1';
 const projectId=String(Constants.expoConfig?.extra?.eas?.projectId??'');
@@ -18,7 +19,7 @@ const itemSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion',
 type Notice=z.infer<typeof itemSchema>;
 Notifications.setNotificationHandler({handleNotification:async()=>({shouldShowBanner:true,shouldShowList:true,shouldPlaySound:true,shouldSetBadge:false})});
 async function channels(){
- await Promise.all(Object.entries(kinds).map(([id,k])=>Notifications.setNotificationChannelAsync(id,{name:k.label,importance:id==='reminder'?Notifications.AndroidImportance.HIGH:Notifications.AndroidImportance.DEFAULT,lightColor:gold,vibrationPattern:[0,120,80,120]})));
+ await Promise.all(Object.entries(kinds).map(([id,k])=>Notifications.setNotificationChannelAsync(channelId(id),{name:k.label+' · Swart Flame',importance:Notifications.AndroidImportance.HIGH,lightColor:gold,sound:soundFile,enableVibrate:true,vibrationPattern:[0,120,80,120]})));
 }
 export async function askNotifications(){
  await channels();
@@ -51,34 +52,57 @@ async function ack(data:Record<string,unknown>|undefined){
  const id=data?.notificationId;
  if(typeof id==='string'&&z.string().uuid().safeParse(id).success)await rpc('sf_ack_notice',{p_id:id});
 }
-export function useNotificationDelivery(profile:Profile|null){
- const [granted,setGranted]=useState(false),[connected,setConnected]=useState(false),[unread,setUnread]=useState(0);const unreadSequence=useRef(0);
- const refreshUnread=useCallback(async()=>{const seq=++unreadSequence.current;if(!profile){setUnread(0);return;}try{const n=z.number().int().nonnegative().parse(await rpc('sf_notice_unread_count',{}));if(seq===unreadSequence.current)setUnread(n);}catch{}},[profile?.id]);
- useEffect(()=>{setUnread(0);void refreshUnread();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshUnread();});const timer=setInterval(()=>{if(AppState.currentState==='active')void refreshUnread();},45000);return()=>{unreadSequence.current++;sub.remove();clearInterval(timer);};},[refreshUnread]);
+export function useNotificationDelivery(profile:Profile|null,onOpen:()=>void){
+ const [granted,setGranted]=useState(false),[connected,setConnected]=useState(false),[unread,setUnread]=useState(0),[revision,setRevision]=useState(0);
+ const unreadSequence=useRef(0),snapshot=useRef<NoticeSnapshot|null>(null),connectedRef=useRef(false),openRef=useRef(onOpen),pollLock=useRef(false),owner=useRef(profile?.id);
+ openRef.current=onOpen;owner.current=profile?.id;
+ const refreshUnread=useCallback(async()=>{
+  if(pollLock.current)return;
+  const uid=profile?.id;if(!uid){setUnread(0);return;}
+  pollLock.current=true;const seq=++unreadSequence.current;
+  try{
+   let next:NoticeSnapshot;
+   try{next=z.object({count:z.number().int().nonnegative(),recent:z.array(z.object({id:z.string(),kind:z.string(),created_at:z.string()}))}).parse(await rpc('sf_notice_snapshot',{}));}
+   catch{const count=z.number().int().nonnegative().parse(await rpc('sf_notice_unread_count',{}));if(seq===unreadSequence.current&&owner.current===uid)setUnread(count);return;}
+   if(seq!==unreadSequence.current||owner.current!==uid)return;
+   const fresh=newNotices(snapshot.current,next);
+   const changed=!snapshot.current||snapshot.current.count!==next.count||fresh.length>0;
+   snapshot.current=next;setUnread(next.count);if(changed)setRevision(x=>x+1);
+   // When remote delivery is not connected, announce newly observed notices once in foreground.
+   // Native Android channel handles sound/vibration, including silent mode.
+   if(fresh.length&&!connectedRef.current&&AppState.currentState==='active'&&(await Notifications.getPermissionsAsync()).granted&&owner.current===uid){
+    await channels();
+    if(owner.current!==uid||connectedRef.current||AppState.currentState!=='active')return;
+    await Notifications.scheduleNotificationAsync({content:{title:'Swart Flame',body:fresh.length===1?'У вас новое уведомление.':'Новые уведомления: '+fresh.length,sound:soundFile,data:{localNotice:true}},trigger:{channelId:channelId(fresh[0].kind)}});
+   }
+  }catch{}finally{pollLock.current=false;}
+ },[profile?.id]);
+ useEffect(()=>{snapshot.current=null;setUnread(0);void refreshUnread();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshUnread();});const timer=setInterval(()=>{if(AppState.currentState==='active')void refreshUnread();},12000);return()=>{unreadSequence.current++;sub.remove();clearInterval(timer);};},[refreshUnread]);
  const sync=useCallback(async()=>{
   try{
-   const p=await Notifications.getPermissionsAsync();setGranted(p.granted);
-   if(!profile||!accountConfigured){setConnected(false);return;}
+   await channels();const p=await Notifications.getPermissionsAsync();setGranted(p.granted);
+   if(!profile||!accountConfigured){connectedRef.current=false;setConnected(false);return;}
    if(!p.granted||!pushConfigured){
     const old=await SecureStore.getItemAsync('sf.push.token');
     if(old)await rpc('sf_remove_device',{p_token:old}).catch(()=>{});
-    setConnected(false);return;
+    connectedRef.current=false;setConnected(false);return;
    }
    await channels();
    const token=(await Notifications.getExpoPushTokenAsync({projectId})).data;
-   await rpc('sf_register_device',{p_token:token});
-   await SecureStore.setItemAsync('sf.push.token',token);setConnected(true);
-  }catch{setConnected(false);}
+   try{await rpc('sf_register_device_v2',{p_token:token});}catch{await rpc('sf_register_device',{p_token:token});}
+   await SecureStore.setItemAsync('sf.push.token',token);connectedRef.current=true;setConnected(true);
+  }catch{connectedRef.current=false;setConnected(false);}
  },[profile?.id]);
  useEffect(()=>{void sync();const app=AppState.addEventListener('change',s=>{if(s==='active')void sync();});return()=>app.remove();},[sync]);
  useEffect(()=>{
   if(!profile)return;
   const r=Notifications.addNotificationReceivedListener(n=>{void ack(n.request.content.data).catch(()=>{});void refreshUnread();});
-  const s=Notifications.addNotificationResponseReceivedListener(n=>void ack(n.notification.request.content.data).catch(()=>{}));
-  void Notifications.getLastNotificationResponseAsync().then(n=>n&&ack(n.notification.request.content.data)).catch(()=>{});
+  const handle=(n:Notifications.NotificationResponse)=>{const d=n.notification.request.content.data;if(d?.notificationId||d?.localNotice){void ack(d).catch(()=>{});void refreshUnread();openRef.current();}void Notifications.clearLastNotificationResponseAsync().catch(()=>{});};
+  const s=Notifications.addNotificationResponseReceivedListener(handle);
+  void Notifications.getLastNotificationResponseAsync().then(n=>{if(n)handle(n);}).catch(()=>{});
   return()=>{r.remove();s.remove();};
  },[profile?.id]);
- return {granted,connected,sync,unread,refreshUnread};
+ return {granted,connected,sync,unread,refreshUnread,revision};
 }
 type Delivery=ReturnType<typeof useNotificationDelivery>;
 export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|null;delivery:Delivery;onLogin:()=>void}){
@@ -94,7 +118,7 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
    setFallback(b===true);setMessage('');void delivery.refreshUnread();
   }catch{setMessage('Не удалось обновить уведомления.');}finally{setBusy(false);}
  };
- useEffect(()=>{void refresh();},[profile?.id]);
+ useEffect(()=>{void refresh();},[profile?.id,delivery.revision]);
  const changeEmail=async(v:boolean)=>{
   if(busy||!profile)return;setBusy(true);
   try{await rpc('sf_set_email_preference',{p_enabled:v});setFallback(v);}catch{setMessage('Не удалось сохранить настройку.');}finally{setBusy(false);}
@@ -104,11 +128,11 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
   try{await Linking.openSettings();}catch{setMessage('Не удалось открыть настройки Android.');}
  };
  return <ScrollView contentContainerStyle={styles.content}>
- <Text style={styles.heading}>Уведомления</Text>
+ <Text style={styles.heading}>Уведомления</Text><Text style={styles.gold}>Непрочитанных: {delivery.unread}</Text>
  <View style={styles.card}>
   <View style={styles.row}><Bell color={gold}/><Text style={styles.flexText}>Push-уведомления: {delivery.granted?'разрешены':'отключены'}</Text></View>
   <Text style={styles.muted}>{delivery.connected?'Устройство подключено':pushConfigured?'Доставка ещё не подключена':'Push-сервис пока не настроен'}</Text>
-  <Pressable style={styles.button} onPress={()=>void allow()}><Text style={styles.buttonText}>Управление разрешением</Text></Pressable>
+  <Pressable style={styles.button} onPress={()=>void allow()}><Text style={styles.buttonText}>Управление разрешением</Text></Pressable><Pressable style={styles.button} onPress={()=>void (async()=>{try{if(!await askNotifications()){setMessage('Разрешите уведомления в Android.');return;}await Notifications.scheduleNotificationAsync({content:{title:'Swart Flame',body:'Проверка фирменного звука',sound:soundFile},trigger:{channelId:channelId('news')}});await delivery.sync();}catch{setMessage('Не удалось проверить звук.');}})()}><Text style={styles.buttonText}>Проверить звук</Text></Pressable><Text style={styles.muted}>Громкость, звук и вибрацию регулирует Android. При выключенной удалённой доставке новые уведомления проверяются каждые 12 секунд только в открытом приложении.</Text>
   <View style={styles.row}><Mail color={gold}/><Text style={styles.flexText}>Резервная доставка на почту</Text><Switch disabled={busy} value={fallback} onValueChange={v=>{if(!profile){onLogin();return;}void changeEmail(v);}} trackColor={{true:'#79600B'}} thumbColor={fallback?gold:'#BDBDBD'}/></View>
   <Text style={styles.muted}>С вашего согласия отправим письмо при ошибке push или отсутствии подтверждения в течение 30 минут. Иногда письмо может прийти вместе с push.</Text>
  </View>
@@ -117,7 +141,7 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
  {!!message&&<Text style={styles.muted}>{message}</Text>}
  {items.length===0&&<Text style={styles.muted}>Пока нет уведомлений.</Text>}
  {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{dialog(n.title,n.body);void rpc('sf_read_notice',{p_id:n.id}).then(()=>{setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));void delivery.refreshUnread();}).catch(()=>{});}}>
- <View style={styles.row}><Icon color={gold} size={24}/><Text style={[styles.flexText,{fontFamily:font.bold}]}>{n.title}</Text>{n.read_at&&<CheckCircle2 color="#A1A1A1" size={17}/>}</View>
+ <View style={styles.row}><Icon color={gold} size={24}/><Text style={[styles.flexText,{fontFamily:font.bold}]}>{n.title}</Text>{n.read_at?<CheckCircle2 color="#A1A1A1" size={17}/>:<Text style={styles.gold}>НОВОЕ</Text>}</View>
  <Text style={styles.muted}>{kinds[n.kind as Kind].label} · {new Date(n.created_at).toLocaleString('ru-RU')}</Text><Text style={styles.body}>{n.body}</Text>
  </Pressable>;})}
  </ScrollView>;
