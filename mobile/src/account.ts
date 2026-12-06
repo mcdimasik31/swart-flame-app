@@ -254,3 +254,18 @@ export async function profilePhoto(uid:string):Promise<string|null>{
  }catch(e){if(e instanceof ApiError&&(e.status===400||e.status===404))return null;throw e;}
 }
 export async function removeProfilePhoto(uid:string){await authorized('/storage/v1/object/sf-private-avatars',{method:'DELETE',body:JSON.stringify({prefixes:[z.string().uuid().parse(uid)+'/avatar']})});}
+
+const seasonSchema=z.object({id:z.string(),title:z.string(),description:z.string(),starts_on:z.string(),ends_on:z.string()});
+const missionSchema=z.object({id:z.string(),label:z.string(),period:z.enum(['daily','weekly']),progress:z.number(),target:z.number(),xp:z.number(),sparks:z.number(),claimed:z.boolean()});
+const missionsSchema=z.object({today:z.string(),tasks:z.array(missionSchema),season:seasonSchema.extend({xp:z.number(),milestones:z.array(z.object({threshold:z.number(),sparks:z.number(),claimed:z.boolean()}))}).nullable()});
+export type Missions=z.infer<typeof missionsSchema>;
+export async function missionsSummary(){return missionsSchema.parse(await studioRpc('sf_mission_summary'));}
+export async function claimMission(id:string){await studioRpc('sf_claim_mission',{p_id:id});}
+export async function claimSeason(id:string,threshold:number){await studioRpc('sf_claim_season',{p_id:id,p_threshold:threshold});}
+export async function seasonLeaders(){return z.array(z.object({display_name:z.string(),xp:z.number()})).parse(await studioRpc('sf_season_leaders'));}
+export async function seasonsAdmin(){return z.array(seasonSchema).parse(await studioRpc('sf_seasons_admin'));}
+export async function seasonCreate(title:string,description:string,start:string,end:string){await studioRpc('sf_season_create',{p_title:title,p_description:description,p_start:start,p_end:end});}
+const styleSchema=z.object({frame:z.enum(['','frame_ember','frame_guardian','frame_legend']),cover:z.enum(['','cover_flame','cover_night']),title:z.enum(['','title_legend'])});
+export type ProfileStyle=z.infer<typeof styleSchema>;
+export async function myStyle(){return styleSchema.parse(await studioRpc('sf_my_style'));}
+export async function equipStyle(slot:keyof ProfileStyle,id:string){await studioRpc('sf_equip_style',{p_slot:slot,p_id:id});}

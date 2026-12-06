@@ -1,0 +1,5 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/014_missions_seasons_style.sql'),'utf8');
+test('mission claims derived from verified actions, not client amounts',()=>{const f=sql.split('function public.sf_claim_mission(')[1].split('$$;')[0];assert.match(f,/sf_require_verified/);assert.match(f,/m.progress<m.target/);assert.match(f,/on conflict\(user_id,event_key\) do nothing/);assert.match(sql,/Europe\/Moscow/);});
+test('season dates nonoverlapping and season prize idempotent',()=>{assert.match(sql,/starts_on<=p_end and ends_on>=p_start/);assert.match(sql,/sf_require_creator\(\)/);assert.match(sql,/public.sf_season_xp\(uid,season.starts_on,season.ends_on\)<p_threshold/);});
+test('profile styles require actual ownership',()=>{const f=sql.split('function public.sf_equip_style(')[1].split('$$;')[0];assert.match(f,/user_id=uid and reward_id=p_id/);assert.match(f,/Item not owned/);assert.match(f,/where user_id=uid/);});

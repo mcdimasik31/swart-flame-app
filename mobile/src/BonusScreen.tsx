@@ -2,6 +2,7 @@ import React from 'react';
 import {Pressable,ScrollView,StyleSheet,Text,View,ActivityIndicator} from 'react-native';
 import {Check,Gift,CalendarDays,Lock,RefreshCw} from 'lucide-react-native';
 import {Profile,VisitMonth} from './account';
+import MissionsPanel from './MissionsPanel';
 import {font,gold,charcoal} from './theme';
 const months=['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
 export default function BonusScreen({profile,data,busy,error,onLogin,onRefresh}:{profile:Profile|null;data:VisitMonth|null;busy:boolean;error:boolean;onLogin:()=>void;onRefresh:()=>void}){
@@ -20,6 +21,7 @@ export default function BonusScreen({profile,data,busy,error,onLogin,onRefresh}:
  {data.previous.eligible&&<Text style={s.reward}>Прошлый месяц: награда заслужена{data.previous.reward?' — '+data.previous.reward:''}</Text>}
  </View>}
  <Pressable disabled={busy} onPress={onRefresh} style={s.button}><RefreshCw size={18} color={charcoal}/><Text style={s.buttonText}>Обновить календарь</Text></Pressable>
+ <MissionsPanel key={profile.id}/>
  </>}
  </ScrollView>;
 }

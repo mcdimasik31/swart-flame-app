@@ -5,6 +5,8 @@ import {accountConfigured,Profile,register,login,logout,friendlyError,resendConf
 import {ApiError} from './authErrors';
 import ProgressPanel from './ProgressPanel';
 import ProfilePhoto from './ProfilePhoto';
+import {myStyle} from './account';
+import {cosmetics,emptyStyle} from './profileStyles';
 import RecoveryForm from './RecoveryForm';
 import {useToast} from './Toast';
 import {charcoal,gold,font} from './theme';
@@ -15,6 +17,8 @@ export function Badge({profile}:{profile:Profile}){
 export default function AccountScreen({profile,onProfile,restoring,onStudio,onSettings}:{profile:Profile|null;onProfile:(p:Profile|null)=>void;restoring:boolean;onStudio:()=>void;onSettings:()=>void}){
  const [mode,setMode]=useState<'login'|'register'>('login'),[email,setEmail]=useState(''),[name,setName]=useState(''),[password,setPassword]=useState(''),[busy,setBusy]=useState(false),[message,setMessage]=useState(''),[pending,setPending]=useState(false),[showPassword,setShowPassword]=useState(false),[remaining,setRemaining]=useState(0);
  const [recovering,setRecovering]=useState(false);
+ const [profileStyle,setProfileStyle]=useState(emptyStyle);
+ useEffect(()=>{let alive=true;setProfileStyle(emptyStyle);if(profile)void myStyle().then(v=>{if(alive)setProfileStyle(v);}).catch(()=>{});return()=>{alive=false;};},[profile?.id]);
  const [details,setDetails]=useState<ProfileDetails|null>(null),[avatarBusy,setAvatarBusy]=useState(false);
  useEffect(()=>{let active=true;setDetails(null);if(profile)void readProfileDetails().then(v=>{if(active)setDetails(v);}).catch(()=>{});return()=>{active=false;};},[profile?.id]);
  const avatars={flame:Flame,shield:Shield,star:Star,crown:Crown,book:BookOpen,music:Music};
@@ -37,9 +41,9 @@ export default function AccountScreen({profile,onProfile,restoring,onStudio,onSe
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
  <Text style={s.heading}>Личный кабинет</Text>
  {restoring?<ActivityIndicator color={gold}/>:profile?<View style={s.card}>
- <ProfilePhoto key={profile.id} uid={profile.id} fallback={<Avatar color={gold} size={36}/>}/><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
+ <View style={{gap:12,borderRadius:18,padding:12,backgroundColor:cosmetics[profileStyle.cover]?.color??'#262626'}}><ProfilePhoto key={profile.id} uid={profile.id} frameColor={cosmetics[profileStyle.frame]?.color} fallback={<Avatar color={gold} size={36}/>}/><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text>{profileStyle.title==='title_legend'&&<Text style={[s.badgeText,{textAlign:'center'}]}>✦ Легенда пламени ✦</Text>}<Badge profile={profile}/></View>
  {details&&<><View style={{flexDirection:'row',gap:8,flexWrap:'wrap',justifyContent:'center'}}>{(Object.keys(avatars) as ProfileDetails['avatar'][]).map(a=>{const Icon=avatars[a];return <Pressable key={a} accessibilityLabel={'Аватар '+({flame:'Пламя',shield:'Щит',star:'Звезда',crown:'Корона',book:'Книга',music:'Музыка'}[a])} accessibilityState={{selected:details.avatar===a}} disabled={avatarBusy} onPress={()=>{setAvatarBusy(true);void setAvatar(a).then(()=>{setDetails(d=>d?{...d,avatar:a}:d);toast({kind:'success',title:'Аватар сохранён'});}).catch(e=>toast({kind:'error',title:'Не удалось сохранить аватар',body:friendlyError(e)})).finally(()=>setAvatarBusy(false));}} style={{padding:11,borderRadius:12,backgroundColor:details.avatar===a?gold:'#333'}}><Icon color={details.avatar===a?charcoal:gold} size={21}/></Pressable>;})}</View><View style={s.badge}><CalendarDays color={gold} size={20}/><View style={{flex:1,gap:5}}><Text style={s.badgeText}>В вселенной с {new Date(details.created_at).toLocaleDateString('ru-RU')}</Text><Text style={s.muted}>Дней посещения: {details.visits} · {details.email_verified?'Почта подтверждена':'Почта не подтверждена'}</Text></View></View></>}
- <ProgressPanel key={profile.id} profile={profile} onProfile={onProfile}/>
+ <ProgressPanel key={profile.id} profile={profile} onProfile={onProfile} profileStyle={profileStyle} onStyle={setProfileStyle}/>
  {profile.role==='creator'&&<Pressable onPress={onStudio} style={s.button}><Text style={s.buttonText}>Студия творителя</Text></Pressable>}
  <Pressable onPress={onSettings} style={s.secondary}><Settings color={gold} size={19}/><Text style={s.badgeText}>Настройки оформления</Text></Pressable>
  <View style={s.badge}><Percent color={gold} size={20}/><Text style={s.badgeText}>Скидка 10% на товары Swart Flame</Text></View>
