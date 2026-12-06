@@ -13,6 +13,7 @@ permissions:
   contents: read
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     permissions:
@@ -32,6 +33,16 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22.22.0'
+      - name: Проверка постоянного ключа перед production-сборкой
+        if: env.SF_PRODUCTION == '1'
+        env:
+          SF_KEYSTORE_BASE64: ${{ secrets.SF_KEYSTORE_BASE64 }}
+          SF_STORE_PASSWORD: ${{ secrets.SF_STORE_PASSWORD }}
+          SF_KEY_ALIAS: ${{ secrets.SF_KEY_ALIAS }}
+          SF_KEY_PASSWORD: ${{ secrets.SF_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          : "${SF_KEYSTORE_BASE64:?Missing permanent release key}" "${SF_STORE_PASSWORD:?Missing store password}" "${SF_KEY_ALIAS:?Missing alias}" "${SF_KEY_PASSWORD:?Missing key password}"
       - name: Проверка подключения Supabase
         run: node backend/supabase/check-connection.mjs
       - uses: actions/setup-java@v4
@@ -112,8 +123,11 @@ jobs:
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
           if [ "$SF_PRODUCTION" = "1" ]; then
-            tag=v1.0.0
-            gh release create "$tag" dist/* --target "$GITHUB_SHA" --title "Swart Flame 1.0.0" --notes "Production APK, permanent signing key."
+            version=$(node -p "require('./mobile/app.config.js')({config:{}}).version")
+            code=$(node -p "require('./mobile/app.config.js')({config:{}}).android.versionCode")
+            tag="v$version-$code"
+            SF_RELEASE_VERSION="$version" SF_RELEASE_CODE="$code" SF_RELEASE_TAG="$tag" node mobile/scripts/release-manifest.cjs
+            gh release create "$tag" dist/* --target "$GITHUB_SHA" --latest --title "Swart Flame $version ($code)" --notes "Подписанный production APK. Обновление приложения."
           else
             tag="react-preview-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
             gh release create "$tag" dist/* --target "$GITHUB_SHA" --prerelease --latest=false --title "Swart Flame — React Native #$GITHUB_RUN_NUMBER" --notes "Standalone preview APK; debug application ID and test signing. Not a production update."

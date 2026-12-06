@@ -4,10 +4,11 @@ import * as Crypto from 'expo-crypto';
 import {notifyV2,studioUsers,friendlyError} from './account';
 import {Btn,Card,Field,styles as s} from './CommerceUI';
 import {useToast} from './Toast';
+import {useDialog} from './Dialog';
 const kinds=[['news','Новости'],['promotion','Акции'],['giveaway','Розыгрыши'],['tournament','Турнир'],['book','Книги'],['reminder','Напоминание'],['account','Аккаунт']] as const;
 type Audience='self'|'all'|'user';
 export default function DispatchStudio({onChange}:{onChange:()=>void}){
- const toast=useToast(),[kind,setKind]=useState('news'),[title,setTitle]=useState(''),[body,setBody]=useState(''),[query,setQuery]=useState(''),[users,setUsers]=useState<Awaited<ReturnType<typeof studioUsers>>>([]),[target,setTarget]=useState(''),[busy,setBusy]=useState(false),[selfUntil,setSelfUntil]=useState(0),[sendUntil,setSendUntil]=useState(0),[now,setNow]=useState(Date.now()),[result,setResult]=useState('');
+ const toast=useToast(),dialog=useDialog(),[kind,setKind]=useState('news'),[title,setTitle]=useState(''),[body,setBody]=useState(''),[query,setQuery]=useState(''),[users,setUsers]=useState<Awaited<ReturnType<typeof studioUsers>>>([]),[target,setTarget]=useState(''),[busy,setBusy]=useState(false),[selfUntil,setSelfUntil]=useState(0),[sendUntil,setSendUntil]=useState(0),[now,setNow]=useState(Date.now()),[result,setResult]=useState('');
  const lock=useRef(false),pending=useRef<{signature:string;id:string}|null>(null);
  useEffect(()=>{const t=setInterval(()=>setNow(Date.now()),500);return()=>clearInterval(t);},[]);
  const left=(until:number)=>Math.max(0,Math.ceil((until-now)/1000));
@@ -16,7 +17,7 @@ export default function DispatchStudio({onChange}:{onChange:()=>void}){
   if(busy||left(audience==='self'?selfUntil:sendUntil)>0)return;
   if(!title.trim()||!body.trim()||(audience==='user'&&!target)){toast({kind:'warning',title:'Заполните заголовок, сообщение и получателя'});return;}
   const t=title.trim(),b=body.trim(),recipient=audience==='user'?target:null;
-  Alert.alert('Подтвердить отправку',audience==='self'?'Тест только в ваш аккаунт.':audience==='all'?'Уведомление всем подтверждённым участникам.':'Уведомление выбранному участнику.',[{text:'Отмена',style:'cancel'},{text:'Отправить',onPress:()=>void run(async()=>{
+  dialog('Подтвердить отправку',audience==='self'?'Тест только в ваш аккаунт.':audience==='all'?'Уведомление всем подтверждённым участникам.':'Уведомление выбранному участнику.',[{text:'Отмена',style:'cancel'},{text:'Отправить',onPress:()=>void run(async()=>{
    const signature=JSON.stringify([audience,kind,t,b,recipient]);if(pending.current?.signature!==signature)pending.current={signature,id:Crypto.randomUUID()};
    const r=await notifyV2(audience,kind,t,b,recipient,pending.current.id);
    const seconds=r.retry_after??(audience==='self'?10:60),until=Date.now()+seconds*1000;

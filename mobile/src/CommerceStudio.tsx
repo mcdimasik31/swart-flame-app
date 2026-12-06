@@ -4,16 +4,17 @@ import {StudioItem,Chapter,ShopVariant,ShopOrder,readStudioCatalog,readChapters,
 import {Btn,Card,Field,money,orderLabels,styles as s} from './CommerceUI';
 import {gold} from './theme';
 import {useToast} from './Toast';
+import {useDialog} from './Dialog';
 type Tab='chapters'|'reviews'|'stock'|'promos'|'orders';
 export default function CommerceStudio({tab,onChange}:{tab:Tab;onChange:()=>void}){
- const toast=useToast(),[busy,setBusy]=useState(false),[error,setError]=useState(false),[catalog,setCatalog]=useState<StudioItem[]>([]),[book,setBook]=useState(''),[product,setProduct]=useState(''),[chapters,setChapters]=useState<Chapter[]>([]),[reviews,setReviews]=useState<Awaited<ReturnType<typeof reviewQueue>>>([]),[variants,setVariants]=useState<ShopVariant[]>([]),[promos,setPromos]=useState<Awaited<ReturnType<typeof shopPromos>>>([]),[orders,setOrders]=useState<ShopOrder[]>([]);
+ const toast=useToast(),dialog=useDialog(),[busy,setBusy]=useState(false),[error,setError]=useState(false),[catalog,setCatalog]=useState<StudioItem[]>([]),[book,setBook]=useState(''),[product,setProduct]=useState(''),[chapters,setChapters]=useState<Chapter[]>([]),[reviews,setReviews]=useState<Awaited<ReturnType<typeof reviewQueue>>>([]),[variants,setVariants]=useState<ShopVariant[]>([]),[promos,setPromos]=useState<Awaited<ReturnType<typeof shopPromos>>>([]),[orders,setOrders]=useState<ShopOrder[]>([]);
  const [no,setNo]=useState('1'),[title,setTitle]=useState(''),[body,setBody]=useState(''),[edit,setEdit]=useState<string|null>(null),[label,setLabel]=useState(''),[price,setPrice]=useState(''),[stock,setStock]=useState(''),[active,setActive]=useState(true),[code,setCode]=useState(''),[discount,setDiscount]=useState('15'),[expiry,setExpiry]=useState(''),[max,setMax]=useState('100');
  const lock=useRef(false),alive=useRef(true);
  const load=async()=>{if(tab==='chapters'||tab==='stock'){const c=await readStudioCatalog();if(alive.current)setCatalog(c);if(tab==='stock'){const v=await shopVariants(true);if(alive.current)setVariants(v);}else if(book){const v=await readChapters(book);if(alive.current)setChapters(v);}}else if(tab==='reviews'){const v=await reviewQueue();if(alive.current)setReviews(v);}else if(tab==='promos'){const v=await shopPromos();if(alive.current)setPromos(v);}else{const v=await shopOrders(true);if(alive.current)setOrders(v);}};
  const run=async(action:()=>Promise<void>,success?:string)=>{if(lock.current)return;lock.current=true;setBusy(true);setError(false);try{await action();if(success){toast({kind:'success',title:success});onChange();await load();}}catch(e){if(alive.current)setError(true);toast({kind:'error',title:'Операция не выполнена',body:friendlyError(e)});}finally{lock.current=false;if(alive.current)setBusy(false);}};
  useEffect(()=>{alive.current=true;void run(load);return()=>{alive.current=false;};},[]);
  const warning=(body:string)=>toast({kind:'warning',title:'Проверьте данные',body});
- const confirm=(message:string,action:()=>Promise<void>,success:string)=>Alert.alert('Подтверждение',message,[{text:'Отмена',style:'cancel'},{text:'Подтвердить',onPress:()=>void run(action,success)}]);
+ const confirm=(message:string,action:()=>Promise<void>,success:string)=>dialog('Подтверждение',message,[{text:'Отмена',style:'cancel'},{text:'Подтвердить',onPress:()=>void run(action,success)}]);
  const chooseBook=(id:string)=>{if(busy)return;setBook(id);setChapters([]);setTitle('');setBody('');setNo('1');void run(async()=>{const v=await readChapters(id);if(alive.current)setChapters(v);});};
  const resetVariant=()=>{setEdit(null);setLabel('');setPrice('');setStock('');setActive(true);};
  return <View style={{gap:12}}>{error&&<Text style={s.muted}>Проверьте подключение, данные и миграцию 006.</Text>}{busy&&<Text style={s.muted}>Загрузка…</Text>}

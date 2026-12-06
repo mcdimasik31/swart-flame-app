@@ -1,4 +1,4 @@
-import React,{useEffect,useState,useCallback} from 'react';
+import React,{useEffect,useState,useCallback,useRef} from 'react';
 import {AppState,Alert,Linking,Modal,Pressable,ScrollView,StyleSheet,Switch,Text,View} from 'react-native';
 import * as Notifications from 'expo-notifications';
 import * as SecureStore from 'expo-secure-store';
@@ -7,6 +7,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Bell,BookOpen,Gift,Trophy,ShoppingBag,Clock,ShieldCheck,Mail,Image as ImageIcon,Newspaper,CheckCircle2} from 'lucide-react-native';
 import {z} from 'zod';
 import {Profile,authorized,accountConfigured} from './account';
+import {useDialog} from './Dialog';
 import {charcoal,gold,font} from './theme';
 const permissionKey='sf.permissions.intro.v1';
 const projectId=String(Constants.expoConfig?.extra?.eas?.projectId??'');
@@ -51,7 +52,9 @@ async function ack(data:Record<string,unknown>|undefined){
  if(typeof id==='string'&&z.string().uuid().safeParse(id).success)await rpc('sf_ack_notice',{p_id:id});
 }
 export function useNotificationDelivery(profile:Profile|null){
- const [granted,setGranted]=useState(false),[connected,setConnected]=useState(false);
+ const [granted,setGranted]=useState(false),[connected,setConnected]=useState(false),[unread,setUnread]=useState(0);const unreadSequence=useRef(0);
+ const refreshUnread=useCallback(async()=>{const seq=++unreadSequence.current;if(!profile){setUnread(0);return;}try{const n=z.number().int().nonnegative().parse(await rpc('sf_notice_unread_count',{}));if(seq===unreadSequence.current)setUnread(n);}catch{}},[profile?.id]);
+ useEffect(()=>{setUnread(0);void refreshUnread();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refreshUnread();});const timer=setInterval(()=>{if(AppState.currentState==='active')void refreshUnread();},45000);return()=>{unreadSequence.current++;sub.remove();clearInterval(timer);};},[refreshUnread]);
  const sync=useCallback(async()=>{
   try{
    const p=await Notifications.getPermissionsAsync();setGranted(p.granted);
@@ -70,15 +73,16 @@ export function useNotificationDelivery(profile:Profile|null){
  useEffect(()=>{void sync();const app=AppState.addEventListener('change',s=>{if(s==='active')void sync();});return()=>app.remove();},[sync]);
  useEffect(()=>{
   if(!profile)return;
-  const r=Notifications.addNotificationReceivedListener(n=>void ack(n.request.content.data).catch(()=>{}));
+  const r=Notifications.addNotificationReceivedListener(n=>{void ack(n.request.content.data).catch(()=>{});void refreshUnread();});
   const s=Notifications.addNotificationResponseReceivedListener(n=>void ack(n.notification.request.content.data).catch(()=>{}));
   void Notifications.getLastNotificationResponseAsync().then(n=>n&&ack(n.notification.request.content.data)).catch(()=>{});
   return()=>{r.remove();s.remove();};
  },[profile?.id]);
- return {granted,connected,sync};
+ return {granted,connected,sync,unread,refreshUnread};
 }
 type Delivery=ReturnType<typeof useNotificationDelivery>;
 export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|null;delivery:Delivery;onLogin:()=>void}){
+ const dialog=useDialog();
  const [items,setItems]=useState<Notice[]>([]),[fallback,setFallback]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const refresh=async()=>{
   if(!profile){setItems([]);return;}
@@ -87,7 +91,7 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
    const a=await authorized('/rest/v1/sf_notices?select=id,kind,title,body,created_at,read_at&order=created_at.desc&limit=100');
    setItems(z.array(itemSchema).parse(a));
    const b=await rpc('sf_email_preference',{});
-   setFallback(b===true);setMessage('');
+   setFallback(b===true);setMessage('');void delivery.refreshUnread();
   }catch{setMessage('Не удалось обновить уведомления.');}finally{setBusy(false);}
  };
  useEffect(()=>{void refresh();},[profile?.id]);
@@ -95,6 +99,7 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
   if(busy||!profile)return;setBusy(true);
   try{await rpc('sf_set_email_preference',{p_enabled:v});setFallback(v);}catch{setMessage('Не удалось сохранить настройку.');}finally{setBusy(false);}
  };
+ const updateAll=async(clear:boolean)=>{if(!profile||busy)return;setBusy(true);try{await rpc(clear?'sf_notice_dismiss_all':'sf_notice_mark_all',{});await refresh();}catch{setMessage('Не удалось изменить уведомления. Проверьте подключение и миграцию 010.');}finally{setBusy(false);}};
  const allow=async()=>{
   try{await Linking.openSettings();}catch{setMessage('Не удалось открыть настройки Android.');}
  };
@@ -108,9 +113,10 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
   <Text style={styles.muted}>С вашего согласия отправим письмо при ошибке push или отсутствии подтверждения в течение 30 минут. Иногда письмо может прийти вместе с push.</Text>
  </View>
  {!profile?<Pressable accessibilityRole="button" onPress={onLogin} style={styles.button}><Text style={styles.buttonText}>Войти для получения уведомлений</Text></Pressable>:<Pressable disabled={busy} onPress={()=>void refresh()} style={{padding:10}}><Text style={styles.gold}>{busy?'Обновление…':'Обновить'}</Text></Pressable>}
+ {profile&&items.length>0&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><Pressable disabled={busy} onPress={()=>void updateAll(false)} style={{padding:12,borderRadius:12,backgroundColor:'#383838'}}><Text style={styles.gold}>Прочитать все</Text></Pressable><Pressable disabled={busy} onPress={()=>dialog('Очистить уведомления?','Все текущие уведомления будут скрыты только в вашем аккаунте. Ожидающая доставка этих уведомлений будет остановлена.',[{text:'Отмена',style:'cancel'},{text:'Очистить',style:'destructive',onPress:()=>void updateAll(true)}])} style={{padding:12,borderRadius:12,backgroundColor:'#383838'}}><Text style={styles.gold}>Очистить</Text></Pressable></View>}
  {!!message&&<Text style={styles.muted}>{message}</Text>}
  {items.length===0&&<Text style={styles.muted}>Пока нет уведомлений.</Text>}
- {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{Alert.alert(n.title,n.body);void rpc('sf_read_notice',{p_id:n.id}).then(()=>setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x))).catch(()=>{});}}>
+ {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{dialog(n.title,n.body);void rpc('sf_read_notice',{p_id:n.id}).then(()=>{setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));void delivery.refreshUnread();}).catch(()=>{});}}>
  <View style={styles.row}><Icon color={gold} size={24}/><Text style={[styles.flexText,{fontFamily:font.bold}]}>{n.title}</Text>{n.read_at&&<CheckCircle2 color="#A1A1A1" size={17}/>}</View>
  <Text style={styles.muted}>{kinds[n.kind as Kind].label} · {new Date(n.created_at).toLocaleString('ru-RU')}</Text><Text style={styles.body}>{n.body}</Text>
  </Pressable>;})}
