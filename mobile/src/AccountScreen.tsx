@@ -4,6 +4,7 @@ import {ShieldCheck,UserRound,Percent,Mail,Lock,Eye,EyeOff,LogOut,Flame,Shield,S
 import {accountConfigured,Profile,register,login,logout,friendlyError,resendConfirmation,readProfileDetails,setAvatar,ProfileDetails} from './account';
 import {ApiError} from './authErrors';
 import ProgressPanel from './ProgressPanel';
+import ProfilePhoto from './ProfilePhoto';
 import RecoveryForm from './RecoveryForm';
 import {useToast} from './Toast';
 import {charcoal,gold,font} from './theme';
@@ -36,7 +37,7 @@ export default function AccountScreen({profile,onProfile,restoring,onStudio,onSe
  return <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={s.content}>
  <Text style={s.heading}>Личный кабинет</Text>
  {restoring?<ActivityIndicator color={gold}/>:profile?<View style={s.card}>
- <View style={s.avatar}><Avatar color={gold} size={36}/></View><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
+ <ProfilePhoto key={profile.id} uid={profile.id} fallback={<Avatar color={gold} size={36}/>}/><Text style={[s.heading,{textAlign:'center'}]}>{profile.display_name||'Участник вселенной'}</Text><Badge profile={profile}/>
  {details&&<><View style={{flexDirection:'row',gap:8,flexWrap:'wrap',justifyContent:'center'}}>{(Object.keys(avatars) as ProfileDetails['avatar'][]).map(a=>{const Icon=avatars[a];return <Pressable key={a} accessibilityLabel={'Аватар '+({flame:'Пламя',shield:'Щит',star:'Звезда',crown:'Корона',book:'Книга',music:'Музыка'}[a])} accessibilityState={{selected:details.avatar===a}} disabled={avatarBusy} onPress={()=>{setAvatarBusy(true);void setAvatar(a).then(()=>{setDetails(d=>d?{...d,avatar:a}:d);toast({kind:'success',title:'Аватар сохранён'});}).catch(e=>toast({kind:'error',title:'Не удалось сохранить аватар',body:friendlyError(e)})).finally(()=>setAvatarBusy(false));}} style={{padding:11,borderRadius:12,backgroundColor:details.avatar===a?gold:'#333'}}><Icon color={details.avatar===a?charcoal:gold} size={21}/></Pressable>;})}</View><View style={s.badge}><CalendarDays color={gold} size={20}/><View style={{flex:1,gap:5}}><Text style={s.badgeText}>В вселенной с {new Date(details.created_at).toLocaleDateString('ru-RU')}</Text><Text style={s.muted}>Дней посещения: {details.visits} · {details.email_verified?'Почта подтверждена':'Почта не подтверждена'}</Text></View></View></>}
  <ProgressPanel key={profile.id} profile={profile} onProfile={onProfile}/>
  {profile.role==='creator'&&<Pressable onPress={onStudio} style={s.button}><Text style={s.buttonText}>Студия творителя</Text></Pressable>}

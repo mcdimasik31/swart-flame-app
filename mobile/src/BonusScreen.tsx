@@ -10,7 +10,7 @@ export default function BonusScreen({profile,data,busy,error,onLogin,onRefresh}:
  const visited=new Set(data?.visited??[]);
  const missed=data?Array.from({length:Math.max(0,day-1)},(_,i)=>i+1).some(n=>!visited.has(n)):false;
  return <ScrollView contentContainerStyle={s.root}><Text style={s.heading}>Бонусы за вход</Text>
- <View style={s.card}><Gift size={34} color={gold}/><Text style={s.title}>Награда месяца</Text><Text style={s.reward}>{data?.reward??'Награда пока не назначена'}</Text><Text style={s.body}>Заходите каждый день календарного месяца. Пропущенный день лишает награды за этот месяц. Дни учитываются по московскому времени.</Text></View>
+ <View style={s.card}><Gift size={34} color={gold}/><Text style={s.title}>Награда месяца</Text><Text style={s.reward}>{data?.reward??'Награда пока не назначена'}</Text><Text style={s.body}>Заходите каждый день календарного месяца. Пропущенный день лишает награды за этот месяц. Дни учитываются по московскому времени. За каждый подтверждённый день начисляется 20 XP и 10 Искр независимо от месячной награды; баланс обновляется в личном кабинете.</Text></View>
  {!profile?<View style={s.card}><Lock color={gold}/><Text style={s.body}>Войдите в аккаунт, чтобы сохранять ежедневные отметки.</Text><Pressable onPress={onLogin} style={s.button}><Text style={s.buttonText}>Войти в аккаунт</Text></Pressable></View>:<>
  {busy&&<ActivityIndicator color={gold}/>}
  {error&&<Text style={s.body}>Не удалось получить отметки. Проверьте подключение и настройку базы данных.</Text>}

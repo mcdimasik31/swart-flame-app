@@ -1,4 +1,4 @@
-import React,{useState} from 'react';
+import React,{useState,useMemo} from 'react';
 import {FlatList,Pressable,RefreshControl,StyleSheet,Text,View,Linking} from 'react-native';
 import {Image} from 'expo-image';
 import {Newspaper,ArrowUpRight,CalendarDays,Gift,Heart,Eye,Bookmark,Pin,Search} from 'lucide-react-native';
@@ -8,13 +8,14 @@ import Animated,{FadeInDown,useReducedMotion} from 'react-native-reanimated';
 import {Countdown,Stories} from './UniverseFeed';
 import LoadingCards from './LoadingCards';
 import CommentsPanel from './CommentsPanel';
+import PhotoPreview from './PhotoPreview';
 import BannerCarousel,{Banner} from './BannerCarousel';
 import {font,gold,charcoal} from './theme';
 type Post={id:string;title:string;body:string;date:string;category:string;image?:string;url?:string;studioId?:string;pinned?:boolean;eventAt?:string|null};
 function dateLabel(s:string){const d=new Date(s);return s&&!isNaN(d.getTime())?d.toLocaleDateString('ru-RU'):s;}
 function PostCard({post,metric,saved,onSave,onInteract,profile,onLogin}:{post:Post;metric?:FeedMetric;saved?:boolean;onSave?:()=>void;onInteract?:(liked:boolean|null,view:boolean)=>void;profile?:Profile|null;onLogin?:()=>void}){
  const [expanded,setExpanded]=useState(false),[showComments,setShowComments]=useState(false);const reduced=useReducedMotion();
- return <Animated.View entering={reduced?undefined:FadeInDown.duration(220)} style={styles.card}>{post.image&&safeHttps(post.image)?<Image source={{uri:post.image}} contentFit="cover" style={{width:'100%',height:180,borderRadius:12}}/>:null}
+ return <Animated.View entering={reduced?undefined:FadeInDown.duration(220)} style={styles.card}>{post.image&&safeHttps(post.image)?<PhotoPreview uri={post.image} title={post.title}/>:null}
  <Text style={styles.meta}>{post.pinned?'Закреплено · ':''}{post.category} {post.date?' · '+dateLabel(post.date):''}</Text>
  {!!post.title&&<Text style={styles.title}>{post.title}</Text>}
  {post.eventAt&&<Countdown date={post.eventAt}/>}
@@ -25,11 +26,13 @@ function PostCard({post,metric,saved,onSave,onInteract,profile,onLogin}:{post:Po
  </View>{(onSave||metric)&&<View style={{flexDirection:'row',alignItems:'center',gap:18}}>{metric&&<><Pressable accessibilityLabel="Поставить или убрать лайк" onPress={()=>onInteract?.(!metric.liked,false)} style={{flexDirection:'row',alignItems:'center',gap:5,paddingVertical:8}}><Heart color={gold} fill={metric.liked?gold:'transparent'} size={19}/><Text style={styles.meta}>{metric.likes}</Text></Pressable><View style={{flexDirection:'row',gap:5,alignItems:'center'}}><Eye color="#AAA" size={18}/><Text style={styles.meta}>{metric.views}</Text></View></>}{onSave&&<Pressable accessibilityLabel={saved?'Удалить из сохранённых':'Сохранить публикацию'} onPress={onSave} style={{marginLeft:'auto',padding:8}}><Bookmark color={gold} fill={saved?gold:'transparent'} size={20}/></Pressable>}</View>}{post.studioId&&onLogin&&<><Pressable onPress={()=>setShowComments(v=>!v)} style={{paddingVertical:8}}><Text style={styles.link}>{showComments?'Скрыть комментарии':'Комментарии'}</Text></Pressable>{showComments&&<CommentsPanel key={post.studioId+':'+(profile?.id??'guest')} post={post.studioId} profile={profile??null} onLogin={onLogin}/>}</>}</Animated.View>;
 }
 export default function HomeScreen({catalog,maxPosts,studioPosts,refreshing,refresh,canRefresh,banners,onEvents,onBonuses,saved,toggleSaved,metrics,onInteract,onSearch,profile,onLogin,savedOnly=false}:{catalog:Catalog;maxPosts:MaxPost[];studioPosts:StudioPost[];refreshing:boolean;refresh:()=>void;canRefresh:boolean;banners:Banner[];onEvents:()=>void;onBonuses:()=>void;saved:string[];toggleSaved:(id:string)=>void;metrics:Record<string,FeedMetric>;onInteract:(id:string,liked:boolean|null,view:boolean)=>void;onSearch:()=>void;profile:Profile|null;onLogin:()=>void;savedOnly?:boolean}){
+ const all=useMemo(()=>{
  const local=(e:Entry,category:string):Post=>({id:'local:'+category+':'+e.id,title:e.titleRu,body:e.bodyRu,date:e.date,category,image:e.image,url:e.read});
  const studio=studioPosts.map(p=>({id:'studio:'+p.id,title:p.title,body:p.body,date:p.published_at,category:({news:'Новости',promotion:'Акции',giveaway:'Розыгрыши',tournament:'Турниры',event:'События',book:'Книги'}[p.kind]),image:p.image,studioId:p.id,pinned:p.pinned,eventAt:p.event_at}));
- const all:Post[]=[...studio,...catalog.news.map(e=>local(e,'Новости')),...catalog.promotions.map(e=>local(e,'Акции')),...catalog.results.map(e=>local(e,'Розыгрыши')),...maxPosts.map(p=>({id:'max:'+p.id,title:'',body:p.body,date:p.published_at,category:'MAX',url:p.url??undefined}))];
- all.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
- return <FlatList data={savedOnly?all.filter(p=>saved.includes(p.id)):all} keyExtractor={p=>p.id} contentContainerStyle={{paddingBottom:24}} refreshControl={canRefresh?<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[gold]} tintColor={gold}/>:undefined}
+ const rows:Post[]=[...studio,...catalog.news.map(e=>local(e,'Новости')),...catalog.promotions.map(e=>local(e,'Акции')),...catalog.results.map(e=>local(e,'Розыгрыши')),...maxPosts.map(p=>({id:'max:'+p.id,title:'',body:p.body,date:p.published_at,category:'MAX',url:p.url??undefined}))];
+ rows.sort((a,b)=>Number(!!b.pinned)-Number(!!a.pinned)||(Date.parse(b.date)||0)-(Date.parse(a.date)||0));
+ return rows;},[studioPosts,catalog,maxPosts]);
+ return <FlatList initialNumToRender={5} maxToRenderPerBatch={5} windowSize={7} data={savedOnly?all.filter(p=>saved.includes(p.id)):all} keyExtractor={p=>p.id} contentContainerStyle={{paddingBottom:24}} refreshControl={canRefresh?<RefreshControl refreshing={refreshing} onRefresh={refresh} colors={[gold]} tintColor={gold}/>:undefined}
  ListHeaderComponent={savedOnly?<Text style={[styles.heading,{margin:16}]}>Сохранённые публикации</Text>:<View style={{gap:14,marginBottom:14}}><Text style={[styles.heading,{marginHorizontal:16,marginTop:16}]}>Главная</Text><BannerCarousel images={banners}/><Stories posts={studioPosts}/><Pressable onPress={onSearch} style={{marginHorizontal:16,borderRadius:14,backgroundColor:'#262626',padding:14,flexDirection:'row',gap:10,alignItems:'center'}}><Search size={20} color={gold}/><Text style={styles.body}>Поиск по вселенной</Text></Pressable><View style={{flexDirection:'row',gap:10,paddingHorizontal:16}}><Pressable accessibilityRole="button" onPress={onEvents} style={styles.tile}><CalendarDays size={28} color={gold}/><Text style={styles.title}>События</Text><Text style={styles.meta}>Акции, турниры и ивенты</Text></Pressable><Pressable accessibilityRole="button" onPress={onBonuses} style={styles.tile}><Gift size={28} color={gold}/><Text style={styles.title}>Бонусы за вход</Text><Text style={styles.meta}>Ежедневный календарь</Text></Pressable></View><Text style={[styles.title,{marginHorizontal:16}]}>Новости и события</Text></View>}
  renderItem={({item})=><View style={{marginHorizontal:16}}><PostCard post={item} profile={profile} onLogin={onLogin} saved={saved.includes(item.id)} onSave={()=>toggleSaved(item.id)} metric={item.studioId?metrics[item.studioId]:undefined} onInteract={item.studioId?(liked,view)=>onInteract(item.studioId!,liked,view):undefined}/></View>} ItemSeparatorComponent={()=> <View style={{height:12}}/>}
  ListEmptyComponent={refreshing?<LoadingCards/>:<View style={[styles.card,{marginHorizontal:16}]}><Newspaper color={gold}/><Text style={styles.body}>{savedOnly?'Сохранённых публикаций пока нет.':'Публикаций пока нет.'}</Text></View>}/>;

@@ -235,3 +235,22 @@ export async function commentSubmit(post:string,body:string){await studioRpc('sf
 export async function commentReport(id:string){await studioRpc('sf_comment_report',{p_id:id});}
 export async function commentQueue(){return z.array(z.object({id:z.string(),post_title:z.string(),display_name:z.string(),body:z.string(),state:z.string(),pinned:z.boolean(),reports:z.number()})).parse(await studioRpc('sf_comment_queue'));}
 export async function commentModerate(id:string,state:'approved'|'rejected',pinned:boolean){await studioRpc('sf_comment_moderate',{p_id:id,p_state:state,p_pinned:pinned});}
+
+function avatarPath(uid:string){return 'sf-private-avatars/'+z.string().uuid().parse(uid)+'/avatar';}
+export async function uploadProfilePhoto(uid:string,mime:string,bytes:ArrayBuffer){
+ if(!['image/jpeg','image/png','image/webp'].includes(mime)||bytes.byteLength<12||bytes.byteLength>2097152)throw Error('Invalid image');
+ const b=new Uint8Array(bytes);
+ const valid=mime==='image/jpeg'?b[0]===255&&b[1]===216&&b[2]===255:mime==='image/png'?b[0]===137&&b[1]===80&&b[2]===78&&b[3]===71:mime==='image/webp'&&String.fromCharCode(...b.slice(0,4))==='RIFF'&&String.fromCharCode(...b.slice(8,12))==='WEBP';
+ if(!valid)throw Error('Invalid image format');
+ await authorized('/storage/v1/object/'+avatarPath(uid),{method:'POST',headers:{'Content-Type':mime,'x-upsert':'true'},body:bytes});
+}
+export async function profilePhoto(uid:string):Promise<string|null>{
+ try{
+ const p=avatarPath(uid);
+ const r=z.object({signedURL:z.string()}).parse(await authorized('/storage/v1/object/sign/'+p,{method:'POST',body:JSON.stringify({expiresIn:600})}));
+ const u=new URL(r.signedURL.startsWith('/object/sign/')?'/storage/v1'+r.signedURL:r.signedURL,base);
+ if(u.origin!==new URL(base).origin||u.pathname!=='/storage/v1/object/sign/'+p||!u.searchParams.get('token'))throw Error('Invalid signed image URL');
+ return u.toString();
+ }catch(e){if(e instanceof ApiError&&(e.status===400||e.status===404))return null;throw e;}
+}
+export async function removeProfilePhoto(uid:string){await authorized('/storage/v1/object/sf-private-avatars',{method:'DELETE',body:JSON.stringify({prefixes:[z.string().uuid().parse(uid)+'/avatar']})});}
