@@ -217,3 +217,21 @@ export async function supportCreate(subject:string,body:string){return studioRpc
 export async function supportReply(id:string,reply:string,close:boolean){await studioRpc('sf_support_reply',{p_id:id,p_reply:reply,p_close:close});}
 const analyticsSchema=z.object({users:z.number(),visits:z.number(),unique_visitors:z.number(),orders:z.number(),open_tickets:z.number(),daily:z.array(z.object({day:z.string(),visits:z.number()})),top_posts:z.array(z.object({title:z.string(),views:z.number(),likes:z.number()}))});
 export async function studioAnalytics(from:string,to:string){return analyticsSchema.parse(await studioRpc('sf_studio_analytics',{p_from:from,p_to:to}));}
+
+const rewardSchema=z.object({id:z.string(),title:z.string(),description:z.string(),cost:z.number().int(),owned:z.boolean()});
+const progressSchema=z.object({xp:z.number().int(),earned:z.number().int(),balance:z.number().int(),visits:z.number(),quests:z.number(),tournaments:z.number(),wins:z.number(),leaderboard:z.boolean(),rewards:z.array(rewardSchema),history:z.array(z.object({event_key:z.string(),kind:z.string(),xp:z.number(),sparks:z.number(),created_at:z.string()}))});
+export type Progress=z.infer<typeof progressSchema>;
+export async function progressSummary(){return progressSchema.parse(await studioRpc('sf_progress_summary'));}
+export async function claimReward(id:string){await studioRpc('sf_claim_reward',{p_id:id});}
+export async function setLeaderboard(enabled:boolean){await studioRpc('sf_set_leaderboard',{p_enabled:enabled});}
+export async function leaderboard(){return z.array(z.object({display_name:z.string(),xp:z.number()})).parse(await studioRpc('sf_leaderboard'));}
+export async function renameProfile(name:string){await studioRpc('sf_profile_rename',{p_name:name});return getProfile();}
+export async function rewardsAdmin(){return z.array(rewardSchema.omit({owned:true}).extend({active:z.boolean()})).parse(await studioRpc('sf_rewards_admin'));}
+export async function rewardSave(id:string,title:string,description:string,cost:number,active:boolean){await studioRpc('sf_reward_save',{p_id:id,p_title:title,p_description:description,p_cost:cost,p_active:active});}
+const commentSchema=z.object({id:z.string(),display_name:z.string(),body:z.string(),state:z.string(),pinned:z.boolean(),created_at:z.string(),own:z.boolean(),creator:z.boolean()});
+export type Comment=z.infer<typeof commentSchema>;
+export async function commentsList(post:string,signedIn:boolean){return z.array(commentSchema).parse(await publicRpc('sf_comments_list',{p_post:post},signedIn));}
+export async function commentSubmit(post:string,body:string){await studioRpc('sf_comment_submit',{p_post:post,p_body:body});}
+export async function commentReport(id:string){await studioRpc('sf_comment_report',{p_id:id});}
+export async function commentQueue(){return z.array(z.object({id:z.string(),post_title:z.string(),display_name:z.string(),body:z.string(),state:z.string(),pinned:z.boolean(),reports:z.number()})).parse(await studioRpc('sf_comment_queue'));}
+export async function commentModerate(id:string,state:'approved'|'rejected',pinned:boolean){await studioRpc('sf_comment_moderate',{p_id:id,p_state:state,p_pinned:pinned});}

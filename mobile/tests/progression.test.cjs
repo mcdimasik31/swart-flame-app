@@ -1,0 +1,5 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const {progressRank}=require('../src/progression.ts');const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/011_progress_community.sql'),'utf8');
+test('XP rank thresholds',()=>{assert.equal(progressRank(0).level,1);assert.equal(progressRank(400).rank,'Странник');assert.equal(progressRank(900).rank,'Хранитель');assert.equal(progressRank(4900).rank,'Легенда вселенной');});
+test('ledger is server-derived and idempotent',()=>{assert.match(sql,/primary key\(user_id,event_key\)/);assert.match(sql,/on conflict\(user_id,event_key\) do nothing/);assert.match(sql,/revoke all on function public.sf_sync_progress\(uuid\)/);assert.match(sql,/hashtextextended\('sf-progress:'/);});
+test('moderation and private ranking',()=>{assert.match(sql,/leaderboard boolean not null default false/);assert.match(sql,/where c.leaderboard/);assert.match(sql,/state text not null default 'pending'/);assert.match(sql.split('function public.sf_comment_moderate(')[1].split('$$;')[0],/sf_require_creator/);});
