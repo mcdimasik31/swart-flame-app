@@ -25,6 +25,7 @@ jobs:
       SF_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SF_SUPABASE_PUBLISHABLE_KEY }}
       SF_EXPO_PROJECT_ID: ${{ vars.SF_EXPO_PROJECT_ID }}
       SF_GOOGLE_SERVICES_JSON: ${{ secrets.SF_GOOGLE_SERVICES_JSON }}
+      SF_RELEASE_CERT_SHA256: ${{ vars.SF_RELEASE_CERT_SHA256 }}
       SF_PRODUCTION: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && '1' || '0' }}
     steps:
       - uses: actions/checkout@v4
@@ -42,7 +43,8 @@ jobs:
           SF_KEY_PASSWORD: ${{ secrets.SF_KEY_PASSWORD }}
         run: |
           set -euo pipefail
-          : "${SF_KEYSTORE_BASE64:?Missing permanent release key}" "${SF_STORE_PASSWORD:?Missing store password}" "${SF_KEY_ALIAS:?Missing alias}" "${SF_KEY_PASSWORD:?Missing key password}"
+          : "${SF_KEYSTORE_BASE64:?Missing permanent release key}" "${SF_STORE_PASSWORD:?Missing store password}" "${SF_KEY_ALIAS:?Missing alias}" "${SF_KEY_PASSWORD:?Missing key password}" "${SF_RELEASE_CERT_SHA256:?Missing pinned release certificate fingerprint}"
+          node mobile/scripts/verify-release.cjs --fingerprint-only
       - name: Проверка подключения Supabase
         run: node backend/supabase/check-connection.mjs
       - uses: actions/setup-java@v4
@@ -120,7 +122,12 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --verbose --print-certs dist/*.apk > "$RUNNER_TEMP/sf-signature.txt"
+          cat "$RUNNER_TEMP/sf-signature.txt"
+          if [ "$SF_PRODUCTION" = "1" ]; then
+            "$ANDROID_HOME/build-tools/36.0.0/aapt2" dump badging dist/Swart-Flame-1.0.0.apk > "$RUNNER_TEMP/sf-badging.txt"
+            node mobile/scripts/verify-release.cjs "$RUNNER_TEMP/sf-signature.txt" "$RUNNER_TEMP/sf-badging.txt"
+          fi
           (cd dist && sha256sum *.apk > SHA256SUMS.txt)
           if [ "$SF_PRODUCTION" = "1" ]; then
             version=$(node -p "require('./mobile/app.config.js')({config:{}}).version")
