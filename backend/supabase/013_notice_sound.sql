@@ -1,5 +1,9 @@
--- Run after 010. Old clients and workers remain compatible.
+-- Run after 010 (or 015 repair). Ensure the dismissal schema exists before creating snapshot RPC.
 begin;
+alter table public.sf_notices add column if not exists dismissed_at timestamptz;
+drop policy if exists sf_notice_own on public.sf_notices;
+create policy sf_notice_own on public.sf_notices for select to authenticated using(user_id=(select auth.uid()) and dismissed_at is null);
+create index if not exists sf_notice_unread on public.sf_notices(user_id) where read_at is null and dismissed_at is null;
 alter table public.sf_devices add column if not exists sound_version int not null default 1 check(sound_version in (1,2));
 create or replace function public.sf_register_device_v2(p_token text) returns void language plpgsql security definer set search_path='' as $$
 begin
@@ -25,4 +29,5 @@ $$;
 revoke all on function public.sf_register_device_v2(text),public.sf_notice_snapshot(),public.sf_delivery_batch_v2(int) from public,anon,authenticated;
 grant execute on function public.sf_register_device_v2(text),public.sf_notice_snapshot() to authenticated;
 grant execute on function public.sf_delivery_batch_v2(int) to service_role;
+notify pgrst,'reload schema';
 commit;
