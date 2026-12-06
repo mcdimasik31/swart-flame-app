@@ -49,7 +49,7 @@ export default function SideDrawer({open,close,selected,select,reducedMotion,ref
      </View>
      <ScrollView contentContainerStyle={styles.list} showsVerticalScrollIndicator={false}>
       <Text style={styles.caption}>РАЗДЕЛЫ</Text>
-      {sections.map(({id,label,Icon})=>{const active=selected===id;return <Pressable key={id} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={()=>{void Haptics.selectionAsync().catch(()=>{});select(id);}} style={({pressed})=>[styles.item,{backgroundColor:active?gold:pressed?'#383838':'transparent'}]}>
+      {sections.filter(s=>s.id!=='home'&&s.id!=='settings').map(({id,label,Icon})=>{const active=selected===id;return <Pressable key={id} accessibilityRole="button" accessibilityLabel={label} accessibilityState={{selected:active}} onPress={()=>{void Haptics.selectionAsync().catch(()=>{});select(id);}} style={({pressed})=>[styles.item,{backgroundColor:active?gold:pressed?'#383838':'transparent'}]}>
         <Icon size={23} strokeWidth={2} color={active?charcoal:gold}/>
         <Text style={[styles.label,{color:active?charcoal:darkTheme.text,fontFamily:active?font.bold:font.medium}]}>{label}</Text>
         <ChevronRight size={17} color={active?charcoal:darkTheme.muted}/>

@@ -156,7 +156,7 @@ function Shell(){
  </Animated.View>
  {selected==='home'&&<Snow enabled={prefs.snow}/>}
  {selected!=='music'&&selected!=='player'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('player')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
- <BottomMenu selected={selected} opened={drawerOpen} onOpen={()=>setDrawerOpen(x=>!x)}/>
+ <BottomMenu selected={selected} opened={drawerOpen} reducedMotion={reducedMotion} onOpen={()=>setDrawerOpen(x=>!x)} onHome={()=>{setDrawerOpen(false);setSelected('home');}} onSettings={()=>{setDrawerOpen(false);setSelected('settings');}}/>
  <SideDrawer open={drawerOpen} close={()=>setDrawerOpen(false)} selected={selected==='account'||selected==='notifications'||selected==='events'||selected==='bonuses'||selected==='studio'||selected==='player'||selected==='search'||selected==='saved'?null:selected} select={section=>{setSelected(section);setDrawerOpen(false);}} reducedMotion={reducedMotion} refresh={(configured||accountConfigured)?()=>void refresh():undefined} refreshing={refreshing}/>
  </SafeAreaView>;
 }
