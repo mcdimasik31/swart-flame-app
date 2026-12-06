@@ -42,8 +42,8 @@ begin perform public.sf_require_creator();
  'unique_visitors',(select count(distinct user_id) from public.sf_daily_visits where visit_date between p_from and p_to),
  'orders',(select count(*) from public.sf_shop_orders where (created_at at time zone 'Europe/Moscow')::date between p_from and p_to),
  'open_tickets',(select count(*) from public.sf_support_tickets where state='open'),
- 'daily',(select coalesce(jsonb_agg(jsonb_build_object('day',d.day,'visits',d.n) order by d.day),'[]'::jsonb) from (
- select g::date day,(select count(*) from public.sf_daily_visits v where v.visit_date=g::date) n from generate_series(p_from::timestamp,p_to::timestamp,interval '1 day') g) d),
+ 'daily',(select coalesce(jsonb_agg(jsonb_build_object('day',d.visit_day,'visits',d.n) order by d.visit_day),'[]'::jsonb) from (
+ select g.calendar_day::date AS visit_day,(select count(*) from public.sf_daily_visits v where v.visit_date=g.calendar_day::date) AS n from generate_series(p_from::timestamp,p_to::timestamp,interval '1 day') AS g(calendar_day)) AS d),
  'top_posts',(select coalesce(jsonb_agg(to_jsonb(x) order by x.views desc,x.likes desc),'[]'::jsonb) from (
  select p.title,count(e.user_id) filter(where e.viewed) views,count(e.user_id) filter(where e.liked) likes
  from public.sf_studio_posts p left join public.sf_post_engagement e on e.post_id=p.id
