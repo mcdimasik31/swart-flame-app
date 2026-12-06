@@ -14,14 +14,15 @@ import AnalyticsPanel from './AnalyticsPanel';
 import CommunityStudio from './CommunityStudio';
 import SeasonStudio from './SeasonStudio';
 import LorePollStudio from './LorePollStudio';
+import MusicStudio from './MusicStudio';
 import {useToast} from './Toast';
 import {useDialog} from './Dialog';
 import {font,gold,charcoal,design} from './theme';
 import {safeHttps} from './catalogSchema';
 const kinds=[['news','Новости'],['promotion','Акции'],['giveaway','Розыгрыши'],['tournament','Турнир'],['event','Событие'],['book','Книги']] as const;
-type Tab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics'|'comments'|'virtualRewards'|'seasons'|'lore'|'polls';
-const tabs=[{id:'posts',label:'Публикации',Icon:Newspaper},{id:'banners',label:'Баннеры',Icon:Images},{id:'reward',label:'Награды',Icon:Gift},{id:'notify',label:'Уведомления',Icon:Bell},{id:'catalog',label:'Каталоги',Icon:Package},{id:'users',label:'Участники',Icon:Users},{id:'audit',label:'Журнал',Icon:ClipboardList},{id:'chapters',label:'Главы книг',Icon:BookOpen},{id:'reviews',label:'Отзывы',Icon:Star},{id:'stock',label:'Товары и остатки',Icon:ShoppingBag},{id:'promos',label:'Промокоды',Icon:TicketPercent},{id:'orders',label:'Заказы',Icon:ShoppingCart},{id:'quest',label:'Казачий клад',Icon:Map},{id:'tournaments',label:'Турниры',Icon:Trophy},{id:'support',label:'Поддержка',Icon:MessageCircle},{id:'analytics',label:'Аналитика',Icon:ChartNoAxesCombined},{id:'comments',label:'Комментарии',Icon:MessageCircle},{id:'virtualRewards',label:'Искры и награды',Icon:Gift},{id:'seasons',label:'Сезоны',Icon:Trophy},{id:'lore',label:'Энциклопедия',Icon:BookOpen},{id:'polls',label:'Опросы',Icon:MessageCircle}] as const;
-const groups:{name:string;ids:Tab[]}[]=[{name:'Контент',ids:['posts','banners','catalog']},{name:'Магазин',ids:['stock','promos','orders']},{name:'Библиотека',ids:['chapters','reviews','lore']},{name:'События',ids:['quest','tournaments','reward','virtualRewards','seasons']},{name:'Сообщество',ids:['users','notify','support','comments','polls']},{name:'Аналитика',ids:['analytics','audit']}];
+type Tab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics'|'comments'|'virtualRewards'|'seasons'|'lore'|'polls'|'music';
+const tabs=[{id:'posts',label:'Публикации',Icon:Newspaper},{id:'banners',label:'Баннеры',Icon:Images},{id:'reward',label:'Награды',Icon:Gift},{id:'notify',label:'Уведомления',Icon:Bell},{id:'catalog',label:'Каталоги',Icon:Package},{id:'users',label:'Участники',Icon:Users},{id:'audit',label:'Журнал',Icon:ClipboardList},{id:'chapters',label:'Главы книг',Icon:BookOpen},{id:'reviews',label:'Отзывы',Icon:Star},{id:'stock',label:'Товары и остатки',Icon:ShoppingBag},{id:'promos',label:'Промокоды',Icon:TicketPercent},{id:'orders',label:'Заказы',Icon:ShoppingCart},{id:'quest',label:'Казачий клад',Icon:Map},{id:'tournaments',label:'Турниры',Icon:Trophy},{id:'support',label:'Поддержка',Icon:MessageCircle},{id:'analytics',label:'Аналитика',Icon:ChartNoAxesCombined},{id:'comments',label:'Комментарии',Icon:MessageCircle},{id:'virtualRewards',label:'Искры и награды',Icon:Gift},{id:'seasons',label:'Сезоны',Icon:Trophy},{id:'lore',label:'Энциклопедия',Icon:BookOpen},{id:'polls',label:'Опросы',Icon:MessageCircle},{id:'music',label:'Альбомы и песни',Icon:BookOpen}] as const;
+const groups:{name:string;ids:Tab[]}[]=[{name:'Контент',ids:['posts','banners','catalog','music']},{name:'Магазин',ids:['stock','promos','orders']},{name:'Библиотека',ids:['chapters','reviews','lore']},{name:'События',ids:['quest','tournaments','reward','virtualRewards','seasons']},{name:'Сообщество',ids:['users','notify','support','comments','polls']},{name:'Аналитика',ids:['analytics','audit']}];
 function Btn({label,run,disabled=false,secondary=false}:{label:string;run:()=>void;disabled?:boolean;secondary?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={run} style={({pressed})=>[s.button,{backgroundColor:secondary?'#383838':gold,opacity:disabled?0.45:pressed?0.75:1}]}><Text style={[s.buttonText,{color:secondary?'#FFF':charcoal}]}>{label}</Text></Pressable>;}
 export default function StudioScreen({profile,onChange}:{profile:Profile|null;onChange:()=>void}){
  const toast=useToast(),dialog=useDialog(),[tab,setTab]=useState<Tab|null>(null),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[summary,setSummary]=useState<Awaited<ReturnType<typeof studioOverview>>|null>(null),[posts,setPosts]=useState<StudioPost[]>([]),[banners,setBanners]=useState<Awaited<ReturnType<typeof readBannerImages>>>([]);
@@ -53,6 +54,7 @@ export default function StudioScreen({profile,onChange}:{profile:Profile|null;on
  {tab==='support'&&<SupportPanel key={profile.id} profile={profile} admin/>}
  {tab==='analytics'&&<AnalyticsPanel/>}
  {tab==='seasons'&&<SeasonStudio/>}
+ {tab==='music'&&<MusicStudio onChange={onChange}/>}
  {(tab==='lore'||tab==='polls')&&<LorePollStudio key={tab} mode={tab}/>}
  {(tab==='comments'||tab==='virtualRewards')&&<CommunityStudio key={tab} mode={tab==='comments'?'comments':'rewards'}/>}
  <Btn label="Обновить данные" secondary run={()=>void run(load)} disabled={busy}/>

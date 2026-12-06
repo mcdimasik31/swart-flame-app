@@ -303,3 +303,12 @@ export async function commentSubmitThread(post:string,body:string,parent:string|
  await studioRpc('sf_comment_submit_v2',{p_post:post,p_body:body,p_parent:parent});
 }
 export async function commentQueueThread(){return z.array(z.object({id:z.string(),post_title:z.string(),display_name:z.string(),body:z.string(),state:z.string(),pinned:z.boolean(),reports:z.number(),parent_id:z.string().nullable()})).parse(await studioRpc('sf_comment_queue_v2'));}
+
+const albumSchema=z.object({id:z.string(),title:z.string(),description:z.string(),cover:z.string()});
+const trackDetailsSchema=z.object({track_id:z.string(),album_id:z.string().nullable(),track_no:z.number().int(),lyrics:z.string()});
+const musicLibrarySchema=z.object({albums:z.array(albumSchema),details:z.array(trackDetailsSchema)});
+export type MusicLibrary=z.infer<typeof musicLibrarySchema>;
+export async function musicLibrary(){return musicLibrarySchema.parse(await publicRpc('sf_music_library'));}
+export async function musicAdmin(){return z.object({albums:z.array(albumSchema.extend({published:z.boolean()})),details:z.array(trackDetailsSchema)}).parse(await studioRpc('sf_music_admin'));}
+export async function albumSave(id:string|null,title:string,description:string,cover:string,published:boolean){await studioRpc('sf_album_save',{p_id:id,p_title:title,p_description:description,p_cover:cover,p_published:published});}
+export async function trackDetailsSave(track:string,album:string|null,no:number,lyrics:string){await studioRpc('sf_music_details_save',{p_track:track,p_album:album,p_no:no,p_lyrics:lyrics});}
