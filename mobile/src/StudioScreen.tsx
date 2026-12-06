@@ -3,18 +3,20 @@ import {ActivityIndicator,Alert,Pressable,ScrollView,StyleSheet,Text,TextInput,V
 import {Image} from 'expo-image';
 import * as DocumentPicker from 'expo-document-picker';
 import {File} from 'expo-file-system';
-import {Crown,Images,Gift,Newspaper,Bell,Plus,Trash2,Pencil,RefreshCw,Users,Package,ClipboardList,BookOpen,Star,ShoppingBag,TicketPercent,ShoppingCart,Map,Trophy} from 'lucide-react-native';
+import {Crown,Images,Gift,Newspaper,Bell,Plus,Trash2,Pencil,RefreshCw,Users,Package,ClipboardList,BookOpen,Star,ShoppingBag,TicketPercent,ShoppingCart,Map,Trophy,MessageCircle,ChartNoAxesCombined} from 'lucide-react-native';
 import {Profile,StudioPost,studioOverview,readStudioPosts,readBannerImages,saveStudioPost,deleteStudioPost,saveReward,studioNotify,uploadBanner,deleteBanner,friendlyError,allStudioPosts,saveStudioPostV2} from './account';
 import StudioTools from './StudioTools';
 import CommerceStudio from './CommerceStudio';
 import DispatchStudio from './DispatchStudio';
 import QuestStudio from './QuestStudio';
+import SupportPanel from './SupportPanel';
+import AnalyticsPanel from './AnalyticsPanel';
 import {useToast} from './Toast';
 import {font,gold,charcoal,design} from './theme';
 import {safeHttps} from './catalogSchema';
 const kinds=[['news','Новости'],['promotion','Акции'],['giveaway','Розыгрыши'],['tournament','Турнир'],['event','Событие'],['book','Книги']] as const;
-type Tab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments';
-const tabs=[{id:'posts',label:'Публикации',Icon:Newspaper},{id:'banners',label:'Баннеры',Icon:Images},{id:'reward',label:'Награды',Icon:Gift},{id:'notify',label:'Уведомления',Icon:Bell},{id:'catalog',label:'Каталоги',Icon:Package},{id:'users',label:'Участники',Icon:Users},{id:'audit',label:'Журнал',Icon:ClipboardList},{id:'chapters',label:'Главы книг',Icon:BookOpen},{id:'reviews',label:'Отзывы',Icon:Star},{id:'stock',label:'Товары и остатки',Icon:ShoppingBag},{id:'promos',label:'Промокоды',Icon:TicketPercent},{id:'orders',label:'Заказы',Icon:ShoppingCart},{id:'quest',label:'Казачий клад',Icon:Map},{id:'tournaments',label:'Турниры',Icon:Trophy}] as const;
+type Tab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics';
+const tabs=[{id:'posts',label:'Публикации',Icon:Newspaper},{id:'banners',label:'Баннеры',Icon:Images},{id:'reward',label:'Награды',Icon:Gift},{id:'notify',label:'Уведомления',Icon:Bell},{id:'catalog',label:'Каталоги',Icon:Package},{id:'users',label:'Участники',Icon:Users},{id:'audit',label:'Журнал',Icon:ClipboardList},{id:'chapters',label:'Главы книг',Icon:BookOpen},{id:'reviews',label:'Отзывы',Icon:Star},{id:'stock',label:'Товары и остатки',Icon:ShoppingBag},{id:'promos',label:'Промокоды',Icon:TicketPercent},{id:'orders',label:'Заказы',Icon:ShoppingCart},{id:'quest',label:'Казачий клад',Icon:Map},{id:'tournaments',label:'Турниры',Icon:Trophy},{id:'support',label:'Поддержка',Icon:MessageCircle},{id:'analytics',label:'Аналитика',Icon:ChartNoAxesCombined}] as const;
 function Btn({label,run,disabled=false,secondary=false}:{label:string;run:()=>void;disabled?:boolean;secondary?:boolean}){return <Pressable accessibilityRole="button" disabled={disabled} onPress={run} style={({pressed})=>[s.button,{backgroundColor:secondary?'#383838':gold,opacity:disabled?0.45:pressed?0.75:1}]}><Text style={[s.buttonText,{color:secondary?'#FFF':charcoal}]}>{label}</Text></Pressable>;}
 export default function StudioScreen({profile,onChange}:{profile:Profile|null;onChange:()=>void}){
  const toast=useToast(),[tab,setTab]=useState<Tab>('posts'),[busy,setBusy]=useState(false),[ready,setReady]=useState(false),[summary,setSummary]=useState<Awaited<ReturnType<typeof studioOverview>>|null>(null),[posts,setPosts]=useState<StudioPost[]>([]),[banners,setBanners]=useState<Awaited<ReturnType<typeof readBannerImages>>>([]);
@@ -43,6 +45,8 @@ export default function StudioScreen({profile,onChange}:{profile:Profile|null;on
  {(tab==='quest'||tab==='tournaments')&&<QuestStudio key={tab} mode={tab==='quest'?'quest':'tournament'} onChange={onChange}/>}
  {(tab==='catalog'||tab==='users'||tab==='audit')&&<StudioTools key={tab} tab={tab} onChange={onChange}/>}
  {(tab==='chapters'||tab==='reviews'||tab==='stock'||tab==='promos'||tab==='orders')&&<CommerceStudio key={tab} tab={tab} onChange={onChange}/>}
+ {tab==='support'&&<SupportPanel key={profile.id} profile={profile} admin/>}
+ {tab==='analytics'&&<AnalyticsPanel/>}
  <Btn label="Обновить данные" secondary run={()=>void run(load)} disabled={busy}/>
  </>}</ScrollView>;
 }

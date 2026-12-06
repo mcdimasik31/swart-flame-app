@@ -209,3 +209,11 @@ export async function tournamentCreate(title:string,rules:string,prize:string,st
 export async function tournamentStart(id:string){await studioRpc('sf_tournament_start',{p_id:id});}
 export async function tournamentResult(id:string,side:1|2){await studioRpc('sf_tournament_result',{p_match:id,p_side:side});}
 export async function tournamentCancel(id:string){await studioRpc('sf_tournament_cancel',{p_id:id});}
+
+const supportSchema=z.object({id:z.string().uuid(),user_id:z.string().uuid(),subject:z.string(),body:z.string(),reply:z.string(),state:z.enum(['open','answered','closed']),created_at:z.string(),updated_at:z.string()});
+export type SupportTicket=z.infer<typeof supportSchema>;
+export async function supportList(admin=false){return z.array(supportSchema).parse(await studioRpc('sf_support_list',{p_admin:admin}));}
+export async function supportCreate(subject:string,body:string){return studioRpc('sf_support_create',{p_subject:subject,p_body:body});}
+export async function supportReply(id:string,reply:string,close:boolean){await studioRpc('sf_support_reply',{p_id:id,p_reply:reply,p_close:close});}
+const analyticsSchema=z.object({users:z.number(),visits:z.number(),unique_visitors:z.number(),orders:z.number(),open_tickets:z.number(),daily:z.array(z.object({day:z.string(),visits:z.number()})),top_posts:z.array(z.object({title:z.string(),views:z.number(),likes:z.number()}))});
+export async function studioAnalytics(from:string,to:string){return analyticsSchema.parse(await studioRpc('sf_studio_analytics',{p_from:from,p_to:to}));}

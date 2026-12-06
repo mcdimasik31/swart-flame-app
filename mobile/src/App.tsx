@@ -21,6 +21,8 @@ import AccountScreen from './AccountScreen';
 import LibraryScreen from './LibraryScreen';
 import ShopScreen from './ShopScreen';
 import QuestTournament from './QuestTournament';
+import GameScreen,{ProjectMaterials} from './GameScreen';
+import SupportPanel from './SupportPanel';
 import SearchScreen from './SearchScreen';
 import StudioScreen from './StudioScreen';
 import Snow from './Season';
@@ -147,10 +149,10 @@ function Shell(){
  ListEmptyComponent={<Empty theme={theme}>{playlistOnly?'Плейлист пуст. Добавляй композиции кнопкой +.':'Авторские треки пока не опубликованы.'}</Empty>} renderItem={({item})=><Card theme={theme}><View style={styles.row}><Art url={item.image} style={{width:56,height:56}}/><View style={{flex:1}}><Txt theme={theme} bold>{title(item)}</Txt><Txt theme={theme} muted size={12}>Swart Flame</Txt></View><Pressable disabled={!safeHttps(item.audio)} accessibilityLabel={'Воспроизвести'} onPress={()=>{const next=visibleTracks.find(x=>x.id===item.id);if(next)void play(next,visibleTracks);}}><Play color={safeHttps(item.audio)?theme.activeText:theme.muted}/></Pressable><Pressable accessibilityLabel={prefs.playlist.includes(item.id)?'Удалить из плейлиста':'Добавить в плейлист'} disabled={!safeHttps(item.audio)} onPress={()=>setPrefs(p=>({...p,playlist:p.playlist.includes(item.id)?p.playlist.filter(x=>x!==item.id):[...p.playlist,item.id]}))} style={{padding:8}}>{prefs.playlist.includes(item.id)?<Check color={gold}/>:<Plus color={gold}/>}</Pressable></View></Card>} ItemSeparatorComponent={()=> <View style={{height:12}}/>}/>}
  {selected==='creator'&&<AuthorScreen catalog={catalog} theme={theme}/>}
  {selected==='merch'&&<ShopScreen key={profile?.id??'guest'} items={catalog.merch} profile={profile} onLogin={()=>setSelected('account')} purchase={item=>void purchase(item)}/>}
- {selected==='treasure'&&<QuestTournament key={profile?.id??'guest'} mode="quest" profile={profile} onLogin={()=>setSelected('account')}/>}
- {selected==='tournament'&&<QuestTournament key={profile?.id??'guest'} mode="tournament" profile={profile} onLogin={()=>setSelected('account')}/>}
- {selected==='game'&&<ContentScreen heading="Игра" sub="Игровые проекты Swart Flame" entries={catalog.game} theme={theme} empty="Информация об игре пока не опубликована." action="Подробнее" purchase={item=>void purchase(item)}/>}
- {selected==='contacts'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Контакты" sub="Официальные ресурсы"/>{catalog.author.links.length===0?<Empty theme={theme}>Контакты пока не добавлены.</Empty>:catalog.author.links.map((link,i)=><Card key={i} theme={theme}><Action theme={theme} label={link.label} secondary onPress={()=>void open(link.url)}/></Card>)}</ScrollView>}
+ {selected==='treasure'&&<QuestTournament key={profile?.id??'guest'} mode="quest" profile={profile} onLogin={()=>setSelected('account')}><ProjectMaterials entries={catalog.treasure}/></QuestTournament>}
+ {selected==='tournament'&&<QuestTournament key={profile?.id??'guest'} mode="tournament" profile={profile} onLogin={()=>setSelected('account')}><ProjectMaterials entries={catalog.tournament}/></QuestTournament>}
+ {selected==='game'&&<GameScreen entries={catalog.game}/>}
+ {selected==='contacts'&&<ScrollView contentContainerStyle={styles.content}><Heading theme={theme} title="Контакты" sub="Официальные ресурсы"/><SupportPanel key={profile?.id??'guest'} profile={profile} onLogin={()=>setSelected('account')}/>{catalog.author.links.length===0?<Empty theme={theme}>Контакты пока не добавлены.</Empty>:catalog.author.links.map((link,i)=><Card key={i} theme={theme}><Action theme={theme} label={link.label} secondary onPress={()=>void open(link.url)}/></Card>)}</ScrollView>}
  </Animated.View>
  {selected==='home'&&<Snow enabled={prefs.snow}/>}
  {selected!=='music'&&selected!=='player'&&track&&<View style={[styles.mini,{backgroundColor:theme.surface,borderColor:theme.line}]}><Pressable onPress={()=>setSelected('player')} style={{flex:1}}><Txt theme={theme} bold>{track.name}</Txt></Pressable><Pressable onPress={togglePlay} accessibilityLabel={playing?'Пауза':'Играть'}>{playing?<Pause color={theme.activeText}/>:<Play color={theme.activeText}/>}</Pressable></View>}
