@@ -11,6 +11,7 @@ create table public.sf_notification_preferences(user_id uuid primary key,muted_k
 create table public.sf_notices(id uuid primary key default gen_random_uuid(),user_id uuid not null,kind text not null,title text not null,body text not null,created_at timestamptz default now());
 update public.sf_social_preferences set discoverable=true;
 delete from public.sf_social_blocks;
+update public.sf_evo_messages set created_at=now()-interval '2 days';
 delete from public.sf_friends;
 insert into public.sf_friends values('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003',true);
 create or replace function public.sf_studio_save_post_v2(p_id uuid,p_kind text,p_title text,p_body text,p_image text,p_publish_at timestamptz,p_pinned boolean,p_event_at timestamptz,p_story boolean)
