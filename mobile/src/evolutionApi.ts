@@ -8,7 +8,7 @@ export type EvolutionState=z.infer<typeof state>;
 export async function evolutionState(){return state.parse(await rpc('sf_evo_state'));}
 export async function evolutionReward(action:'chest'|'code'|'collection'|'title',value=''){return result.parse(await rpc('sf_evo_reward',{p_action:action,p_value:value}));}
 export async function solvePuzzle(id:string,answer:string){return result.parse(await rpc('sf_evo_solve',{p_id:id,p_answer:answer}));}
-export async function chat(other:string){return z.array(z.object({id:z.string(),sender:z.string(),body:z.string(),created_at:z.string(),read_at:z.string().nullable()})).parse(await rpc('sf_evo_chat_v2',{p_other:other}));}
+export async function chat(other:string){return z.array(z.object({id:z.string(),sender:z.string(),body:z.string(),created_at:z.string(),read_at:z.string().nullable(),edited_at:z.string().nullable(),media_kind:z.enum(['image','video','voice']).nullable(),media_path:z.string().nullable()})).parse(await rpc('sf_chat_v3',{p_other:other}));}
 export async function sendMessage(other:string,id:string,body:string){await rpc('sf_evo_send',{p_other:other,p_id:id,p_body:body});}
 export async function reportMessage(id:string){await rpc('sf_evo_report',{p_id:id});}
 export async function clansList(){return z.array(z.object({id:z.string(),name:z.string(),description:z.string(),mine:z.boolean(),own:z.boolean(),members:z.number()})).parse(await rpc('sf_evo_clans_list'));}
@@ -27,3 +27,6 @@ export async function shareProgressSet(enabled:boolean){await rpc('sf_social_pro
 export async function clanReport(id:string){await rpc('sf_clan_report',{p_id:id});}
 export async function clanReports(){return z.array(z.object({id:z.string(),body:z.string(),sender:z.string(),clan:z.string(),created_at:z.string()})).parse(await rpc('sf_clan_reports_admin'));}
 export async function clanModerate(id:string,hide:boolean){await rpc('sf_clan_moderate',{p_id:id,p_hide:hide});}
+
+export async function sendMedia(other:string,id:string,body:string){await rpc('sf_chat_send_media',{p_other:other,p_id:id,p_body:body});}
+export async function editMessage(id:string,body:string,remove=false){await rpc('sf_chat_edit',{p_id:id,p_body:body,p_delete:remove});}

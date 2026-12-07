@@ -21,7 +21,7 @@ let refreshJob:Promise<Session|null>|null=null;
 let epoch=0;
 async function api(path:string,options:RequestInit={},token?:string):Promise<unknown>{
  if(!accountConfigured)throw new Error('Сервис аккаунтов ещё не подключён.');
- const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),path.startsWith('/storage/v1/object/sf-post-video/')?120000:25000);
+ const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),path.startsWith('/storage/v1/object/sf-post-video/')||path.startsWith('/storage/v1/object/sf-chat-private/')?120000:25000);
  try{
  let response:Response;
  try{response=await (path.startsWith('/storage/v1/')?expoFetch:fetch)(base+path,{...options,signal:ctrl.signal,redirect:'error',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});}
@@ -359,3 +359,24 @@ export async function myRestriction(){return restrictionSchema.parse(await studi
 export async function restrictionAdmin(id:string){return restrictionSchema.parse(await studioRpc('sf_restriction_admin',{p_uid:id}));}
 export async function restrictionSet(id:string,scope:'account'|'communication'|'clear',days:number,reason:string){await studioRpc('sf_restriction_set',{p_uid:id,p_scope:scope,p_days:days,p_reason:reason});}
 export async function proAnalytics(){return z.object({comments:z.number(),messages:z.number(),clans:z.number(),restrictions:z.number()}).parse(await studioRpc('sf_pro_analytics'));}
+
+export function liveCredentials(){return {base,key};}
+export async function liveAccessToken(){return (session??await refreshSession())?.access_token??null;}
+export async function uploadChatMedia(other:string,id:string,kind:'image'|'video'|'voice',mime:string,bytes:ArrayBuffer){
+ const path=z.string().parse(await studioRpc('sf_chat_reserve',{p_other:other,p_id:id,p_kind:kind,p_mime:mime,p_bytes:bytes.byteLength}));
+ if(!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|mp4|m4a)$/.test(path))throw Error('Invalid attachment path');
+ await authorized('/storage/v1/object/sf-chat-private/'+path,{method:'POST',headers:{'Content-Type':mime,'x-upsert':'false'},body:bytes});
+ return path;
+}
+export async function chatMediaUrl(path:string){
+ if(!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|mp4|m4a)$/.test(path))throw Error('Invalid attachment path');
+ const r=z.object({signedURL:z.string()}).parse(await authorized('/storage/v1/object/sign/sf-chat-private/'+path,{method:'POST',body:JSON.stringify({expiresIn:300})}));
+ const url=r.signedURL.startsWith('/storage/v1/')?base+r.signedURL:r.signedURL.startsWith('/object/sign/')?base+'/storage/v1'+r.signedURL:r.signedURL;
+ if(!url.startsWith(base+'/storage/v1/object/sign/sf-chat-private/'))throw Error('Invalid signed URL');
+ return url;
+}
+export async function runtimeState(){return z.object({maintenance:z.boolean(),message:z.string()}).parse(await api('/rest/v1/rpc/sf_runtime_get',{method:'POST',body:'{}'}));}
+export async function runtimeSet(enabled:boolean,message:string){await studioRpc('sf_runtime_set',{p_enabled:enabled,p_message:message});}
+export async function runtimeDiagnostics(){return z.object({can_manage:z.boolean(),server_at:z.string(),queued:z.number(),failed:z.number(),realtime:z.boolean(),restrictions:z.number()}).parse(await studioRpc('sf_runtime_diagnostics'));}
+export async function storySeen(id:string){await studioRpc('sf_story_seen',{p_id:id});}
+export async function storyCount(id:string){return z.number().parse(await api('/rest/v1/rpc/sf_story_count',{method:'POST',body:JSON.stringify({p_id:id})}));}
