@@ -101,11 +101,11 @@ export async function resendConfirmation(email:string){
  await api('/auth/v1/resend',{method:'POST',body:JSON.stringify({type:'signup',email})});
 }
 
-const studioPostSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion','giveaway','tournament','event','book']),title:z.string(),body:z.string(),image:z.string(),published_at:z.string(),pinned:z.boolean().default(false),event_at:z.string().nullable().default(null),story_until:z.string().nullable().default(null)});
+const studioPostSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promotion','giveaway','tournament','event','book']),title:z.string(),body:z.string(),image:z.string(),published_at:z.string(),pinned:z.boolean().default(false),event_at:z.string().nullable().default(null),story_until:z.string().nullable().default(null),gallery:z.array(z.string()).default([]),video:z.string().default('')});
 export type StudioPost=z.infer<typeof studioPostSchema>;
 export async function readStudioPosts():Promise<StudioPost[]>{
  if(!accountConfigured)return [];
- try{return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at,pinned,event_at,story_until&order=pinned.desc,published_at.desc&limit=100'));}catch(e){if(!(e instanceof ApiError)||e.status!==400)throw e;return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));}
+ try{return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at,pinned,event_at,story_until,gallery,video&order=pinned.desc,published_at.desc&limit=100'));}catch(e){if(!(e instanceof ApiError)||e.status!==400)throw e;return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));}
 }
 const detailsSchema=z.object({avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),visits:z.number().int().nonnegative(),email_verified:z.boolean()});
 export type ProfileDetails=z.infer<typeof detailsSchema>;
@@ -295,7 +295,7 @@ export type ExtraReaction='fire'|'applause'|'wow';
 const reactionsSchema=z.object({fire:z.number().int().nonnegative(),applause:z.number().int().nonnegative(),wow:z.number().int().nonnegative(),mine:z.enum(['fire','applause','wow']).nullable()});
 export async function reactionsGet(post:string,signedIn:boolean){return reactionsSchema.parse(await publicRpc('sf_reactions_get',{p_post:post},signedIn));}
 export async function reactionSet(post:string,reaction:ExtraReaction|null){await studioRpc('sf_reaction_set',{p_post:post,p_reaction:reaction});}
-const threadSchema=commentSchema.extend({parent_id:z.string().nullable()});
+const threadSchema=commentSchema.extend({parent_id:z.string().nullable(),edited_at:z.string().nullable().optional()});
 export type ThreadComment=z.infer<typeof threadSchema>;
 export async function commentsThread(post:string,signedIn:boolean):Promise<ThreadComment[]>{
  try{return z.array(threadSchema).parse(await publicRpc('sf_comments_thread',{p_post:post},signedIn));}
@@ -345,3 +345,17 @@ const authorOverrideSchema=z.object({name:z.string(),bioRu:z.string(),photo:z.st
 export type AuthorOverride=z.infer<typeof authorOverrideSchema>;
 export async function authorOverride(){if(!accountConfigured)return null;return authorOverrideSchema.nullable().parse(await api('/rest/v1/rpc/sf_author_get',{method:'POST',body:'{}'}));}
 export async function authorSave(a:AuthorOverride){await studioRpc('sf_author_save',{p_name:a.name,p_bio:a.bioRu,p_photo:a.photo,p_links:a.links});}
+
+export async function saveStudioPostV3(id:string|null,kind:StudioPost['kind'],title:string,body:string,image:string,publish:string|null,pinned:boolean,event:string|null,story:boolean,gallery:string[],video:string){return studioRpc('sf_studio_save_post_v3',{p_id:id,p_kind:kind,p_title:title,p_body:body,p_image:image,p_publish_at:publish,p_pinned:pinned,p_event_at:event,p_story:story,p_gallery:gallery,p_video:video});}
+export async function uploadPostVideo(name:string,bytes:ArrayBuffer){
+ if(!/^[0-9a-f-]{36}\.mp4$/.test(name)||bytes.byteLength<1||bytes.byteLength>20*1024*1024)throw new Error('MP4 до 20 МБ');
+ await authorized('/storage/v1/object/sf-post-video/'+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':'video/mp4','x-upsert':'false'},body:bytes});
+ return base+'/storage/v1/object/public/sf-post-video/'+encodeURIComponent(name);
+}
+export async function editOwnComment(id:string,body:string){await studioRpc('sf_comment_edit',{p_id:id,p_body:body});}
+const restrictionSchema=z.object({scope:z.enum(['account','communication']),until_at:z.string().nullable(),reason:z.string()}).nullable();
+export type Restriction=z.infer<typeof restrictionSchema>;
+export async function myRestriction(){return restrictionSchema.parse(await studioRpc('sf_my_restriction'));}
+export async function restrictionAdmin(id:string){return restrictionSchema.parse(await studioRpc('sf_restriction_admin',{p_uid:id}));}
+export async function restrictionSet(id:string,scope:'account'|'communication'|'clear',days:number,reason:string){await studioRpc('sf_restriction_set',{p_uid:id,p_scope:scope,p_days:days,p_reason:reason});}
+export async function proAnalytics(){return z.object({comments:z.number(),messages:z.number(),clans:z.number(),restrictions:z.number()}).parse(await studioRpc('sf_pro_analytics'));}
