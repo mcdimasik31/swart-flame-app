@@ -18,6 +18,8 @@ do $$declare cid uuid; clan uuid;begin
  if public.sf_evo_chat_v2('00000000-0000-0000-0000-000000000002')->0->>'read_at' is null then raise exception 'Read receipt missing';end if;
  if (public.sf_evo_inbox()->0->>'unread')::int<>0 then raise exception 'Unread not cleared';end if;
  if public.sf_friend_profile('00000000-0000-0000-0000-000000000002') ? 'email' then raise exception 'Private email leaked';end if;
+ if public.sf_friend_profile('00000000-0000-0000-0000-000000000002')->>'xp' is not null then raise exception 'Progress shared without opt-in';end if;
+ perform public.sf_social_progress_set(true);
  cid:=(public.sf_comments_thread('20000000-0000-0000-0000-000000000001')->0->>'id')::uuid;
  begin perform public.sf_comment_edit(cid,'Other edit');raise exception 'Foreign edit allowed';exception when insufficient_privilege then null;end;
  perform public.sf_comment_submit_v2('20000000-0000-0000-0000-000000000001','Reply',cid);
@@ -33,6 +35,7 @@ end;$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 do $$begin
  if public.sf_my_restriction()->>'scope'<>'communication' then raise exception 'Restriction missing';end if;
+ if public.sf_friend_profile('00000000-0000-0000-0000-000000000003')->>'xp' is null then raise exception 'Opt-in not reflected';end if;
  begin perform public.sf_comment_edit((public.sf_comments_thread('20000000-0000-0000-0000-000000000001')->0->>'id')::uuid,'Blocked');raise exception 'Restricted edit allowed';exception when insufficient_privilege then null;end;
  begin perform public.sf_clan_chat((public.sf_evo_clans_list()->0->>'id')::uuid);raise exception 'Nonmember chat allowed';exception when insufficient_privilege then null;end;
 end;$$;

@@ -143,12 +143,22 @@ begin
  from public.sf_profiles p cross join lateral (select body,created_at from public.sf_evo_messages where least(sender,recipient)=least(uid,p.id) and greatest(sender,recipient)=greatest(uid,p.id) and not hidden order by created_at desc,id desc limit 1) m
  where public.sf_evo_friend(uid,p.id) order by m.created_at desc limit 100) r);
 end;$$;
+alter table public.sf_social_preferences add column if not exists share_progress boolean not null default false;
+create or replace function public.sf_social_progress_get() returns boolean language plpgsql stable security definer set search_path='' as $$
+declare uid uuid:=public.sf_require_verified();
+begin return coalesce((select share_progress from public.sf_social_preferences where user_id=uid),false);end;$$;
+create or replace function public.sf_social_progress_set(p_enabled boolean) returns void language plpgsql security definer set search_path='' as $$
+declare uid uuid:=public.sf_require_verified();
+begin
+ update public.sf_social_preferences set share_progress=coalesce(p_enabled,false) where user_id=uid and discoverable;
+ if not found then raise exception 'Profile not discoverable' using errcode='42501';end if;
+end;$$;
 create or replace function public.sf_friend_profile(p_other uuid) returns jsonb
 language plpgsql stable security definer set search_path='' as $$
 declare uid uuid:=public.sf_require_verified();
 begin
  if not coalesce(public.sf_evo_friend(uid,p_other),false) then raise exception 'Friend unavailable' using errcode='42501';end if;
- return (select jsonb_build_object('name',p.display_name,'xp',(select coalesce(sum(xp),0) from public.sf_xp_ledger where user_id=p.id),'title',coalesce((select title from public.sf_evo_titles where user_id=p.id and title=any(public.sf_evo_available_titles(p.id))),''),'clan',coalesce((select g.name from public.sf_evo_clan_members m join public.sf_evo_clans g on g.id=m.clan_id and g.active where m.user_id=p.id),'')) from public.sf_profiles p where p.id=p_other);
+ return (select jsonb_build_object('name',p.display_name,'xp',case when pref.share_progress then (select coalesce(sum(xp),0) from public.sf_xp_ledger where user_id=p.id) end,'title',case when pref.share_progress then coalesce((select title from public.sf_evo_titles where user_id=p.id and title=any(public.sf_evo_available_titles(p.id))),'') else '' end,'clan',case when pref.share_progress then coalesce((select g.name from public.sf_evo_clan_members m join public.sf_evo_clans g on g.id=m.clan_id and g.active where m.user_id=p.id),'') else '' end) from public.sf_profiles p join public.sf_social_preferences pref on pref.user_id=p.id where p.id=p_other);
 end;$$;
 create table if not exists public.sf_clan_messages(
  id uuid primary key default gen_random_uuid(),clan_id uuid not null references public.sf_evo_clans(id) on delete cascade,
@@ -206,5 +216,7 @@ revoke all on function public.sf_is_creator(),public.sf_my_restriction(),public.
 grant execute on function public.sf_is_creator(),public.sf_my_restriction(),public.sf_restriction_admin(uuid),public.sf_restriction_set(uuid,text,int,text),public.sf_comment_edit(uuid,text),public.sf_studio_save_post_v3(uuid,text,text,text,text,timestamptz,boolean,timestamptz,boolean,text[],text),public.sf_evo_chat_v2(uuid),public.sf_evo_inbox(),public.sf_friend_profile(uuid),public.sf_clan_chat(uuid),public.sf_clan_send(uuid,uuid,text),public.sf_pro_analytics() to authenticated;
 revoke all on function public.sf_comments_thread(uuid) from public,anon,authenticated;
 grant execute on function public.sf_comments_thread(uuid) to anon,authenticated;
+revoke all on function public.sf_social_progress_get(),public.sf_social_progress_set(boolean) from public,anon,authenticated;
+grant execute on function public.sf_social_progress_get(),public.sf_social_progress_set(boolean) to authenticated;
 notify pgrst,'reload schema';
 commit;

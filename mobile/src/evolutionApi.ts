@@ -17,6 +17,9 @@ export async function evolutionAdminState(){return z.object({can_manage_rewards:
 export async function evolutionAdmin(action:string,data:Record<string,unknown>){await rpc('sf_evo_admin',{p_action:action,p_data:data});}
 
 export async function inbox(){return z.array(z.object({id:z.string(),name:z.string(),body:z.string(),created_at:z.string(),unread:z.number()})).parse(await rpc('sf_evo_inbox'));}
-export async function friendProfile(id:string){return z.object({name:z.string(),xp:z.number(),title:z.string(),clan:z.string()}).parse(await rpc('sf_friend_profile',{p_other:id}));}
+export async function friendProfile(id:string){return z.object({name:z.string(),xp:z.number().nullable(),title:z.string(),clan:z.string()}).parse(await rpc('sf_friend_profile',{p_other:id}));}
 export async function clanChat(id:string){return z.array(z.object({id:z.string(),sender:z.string(),name:z.string(),body:z.string(),created_at:z.string()})).parse(await rpc('sf_clan_chat',{p_clan:id}));}
 export async function clanSend(clan:string,id:string,body:string){await rpc('sf_clan_send',{p_clan:clan,p_id:id,p_body:body});}
+
+export async function shareProgressGet(){return z.boolean().parse(await rpc('sf_social_progress_get'));}
+export async function shareProgressSet(enabled:boolean){await rpc('sf_social_progress_set',{p_enabled:enabled});}
