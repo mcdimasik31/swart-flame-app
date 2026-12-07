@@ -53,3 +53,20 @@ select public.sf_story_seen('20000000-0000-0000-0000-000000000001');
 select public.sf_story_seen('20000000-0000-0000-0000-000000000001');
 do $$begin if public.sf_story_count('20000000-0000-0000-0000-000000000001')<>1 then raise exception 'Duplicate story views';end if;end;$$;
 reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.sf_studio_save_post_v3('20000000-0000-0000-0000-000000000001','news','New title','New body','',null,false,null,false,array[]::text[],'');
+do $$declare ver uuid;begin
+ ver:=(public.sf_post_history('20000000-0000-0000-0000-000000000001')->0->>'id')::uuid;
+ if ver is null then raise exception 'Missing post revision';end if;
+ perform public.sf_post_version_restore('20000000-0000-0000-0000-000000000001',ver);
+ perform public.sf_studio_delete_post('20000000-0000-0000-0000-000000000001');
+ if jsonb_array_length(public.sf_post_trash())<>1 then raise exception 'Archive missing';end if;
+ if exists(select 1 from public.sf_studio_posts_all() where id='20000000-0000-0000-0000-000000000001') then raise exception 'Archived post in admin list';end if;
+ if jsonb_array_length(public.sf_comments_thread('20000000-0000-0000-0000-000000000001'))<>0 then raise exception 'Archived post exposed';end if;
+ perform public.sf_post_restore('20000000-0000-0000-0000-000000000001');
+ if not exists(select 1 from public.sf_studio_posts_all() where id='20000000-0000-0000-0000-000000000001') then raise exception 'Restore failed';end if;
+end;$$;
+reset role;
+do $$begin if not exists(select 1 from public.sf_comments where post_id='20000000-0000-0000-0000-000000000001') then raise exception 'Comments lost on archive';end if;end;$$;

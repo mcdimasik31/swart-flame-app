@@ -381,3 +381,8 @@ export async function runtimeSet(enabled:boolean,message:string){await studioRpc
 export async function runtimeDiagnostics(){return z.object({can_manage:z.boolean(),server_at:z.string(),queued:z.number(),failed:z.number(),realtime:z.boolean(),restrictions:z.number()}).parse(await studioRpc('sf_runtime_diagnostics'));}
 export async function storySeen(id:string){await studioRpc('sf_story_seen',{p_id:id});}
 export async function storyCount(id:string){return z.number().parse(await api('/rest/v1/rpc/sf_story_count',{method:'POST',body:JSON.stringify({p_id:id})}));}
+
+export async function postTrash(){return z.array(z.object({id:z.string(),title:z.string(),archived_at:z.string(),published_at:z.string()})).parse(await studioRpc('sf_post_trash'));}
+export async function postRestore(id:string){await studioRpc('sf_post_restore',{p_id:id});}
+export async function postHistory(id:string){return z.array(z.object({id:z.string(),created_at:z.string(),title:z.string(),body:z.string()})).parse(await studioRpc('sf_post_history',{p_id:id}));}
+export async function postVersionRestore(id:string,version:string){await studioRpc('sf_post_version_restore',{p_id:id,p_version:version});}

@@ -188,5 +188,64 @@ begin
 end;$$;
 revoke all on function public.sf_push_claim(uuid,uuid),public.sf_push_finish(uuid,uuid,text,text,text) from public,anon,authenticated;
 grant execute on function public.sf_push_claim(uuid,uuid),public.sf_push_finish(uuid,uuid,text,text,text) to service_role;
+-- Reversible deletion keeps the post ID, comments, reactions and media.
+alter table public.sf_studio_posts add column if not exists archived_at timestamptz;
+alter table public.sf_studio_posts add column if not exists archived_published_at timestamptz;
+create table if not exists public.sf_post_versions(
+ id uuid primary key default gen_random_uuid(),post_id uuid not null references public.sf_studio_posts(id) on delete cascade,
+ snapshot jsonb not null,created_at timestamptz not null default now(),actor uuid references auth.users(id) on delete set null
+);
+create index if not exists sf_post_versions_recent on public.sf_post_versions(post_id,created_at desc,id);
+alter table public.sf_post_versions enable row level security;
+revoke all on public.sf_post_versions from public,anon,authenticated;
+grant all on public.sf_post_versions to service_role;
+create or replace function public.sf_post_version_guard() returns trigger language plpgsql security definer set search_path='' as $$
+begin
+ if old.archived_at is not null and new.archived_at is not null and new is distinct from old then raise exception 'Restore archived post first' using errcode='42501';end if;
+ if old.archived_at is null and new.archived_at is null and (old.title,old.body,old.image,old.gallery,old.video,old.kind,old.pinned,old.published_at,old.event_at,old.story_until) is distinct from (new.title,new.body,new.image,new.gallery,new.video,new.kind,new.pinned,new.published_at,new.event_at,new.story_until) then
+ insert into public.sf_post_versions(post_id,snapshot,actor) values(old.id,to_jsonb(old),auth.uid());
+ delete from public.sf_post_versions where id in(select id from public.sf_post_versions where post_id=old.id order by created_at desc,id desc offset 20);
+ end if;
+ return new;
+end;$$;
+drop trigger if exists sf_post_version_guard on public.sf_studio_posts;
+create trigger sf_post_version_guard before update on public.sf_studio_posts for each row execute function public.sf_post_version_guard();
+create or replace function public.sf_studio_delete_post(p_id uuid) returns void language plpgsql security definer set search_path='' as $$
+begin
+ perform public.sf_require_creator();
+ update public.sf_studio_posts set archived_at=now(),archived_published_at=published_at,published_at='infinity'::timestamptz where id=p_id and archived_at is null;
+ if found then insert into public.sf_studio_audit(actor,action,target) values(auth.uid(),'post:ARCHIVE',p_id::text);end if;
+end;$$;
+create or replace function public.sf_studio_posts_all() returns setof public.sf_studio_posts language plpgsql stable security definer set search_path='' as $$
+begin perform public.sf_require_creator();return query select * from public.sf_studio_posts where archived_at is null order by published_at desc limit 200;end;$$;
+create or replace function public.sf_post_trash() returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ perform public.sf_require_creator();
+ return (select coalesce(jsonb_agg(to_jsonb(r) order by r.archived_at desc),'[]'::jsonb) from (select id,title,archived_at,archived_published_at as published_at from public.sf_studio_posts where archived_at is not null order by archived_at desc limit 200) r);
+end;$$;
+create or replace function public.sf_post_restore(p_id uuid) returns void language plpgsql security definer set search_path='' as $$
+begin
+ perform public.sf_require_creator();
+ update public.sf_studio_posts set published_at=archived_published_at,archived_at=null,archived_published_at=null where id=p_id and archived_at is not null and archived_published_at is not null;
+ if not found then raise exception 'Post unavailable';end if;
+ insert into public.sf_studio_audit(actor,action,target) values(auth.uid(),'post:RESTORE',p_id::text);
+end;$$;
+create or replace function public.sf_post_history(p_id uuid) returns jsonb language plpgsql stable security definer set search_path='' as $$
+begin
+ perform public.sf_require_creator();
+ return (select coalesce(jsonb_agg(jsonb_build_object('id',id,'created_at',created_at,'title',snapshot->>'title','body',snapshot->>'body') order by created_at desc,id desc),'[]'::jsonb) from public.sf_post_versions where post_id=p_id);
+end;$$;
+create or replace function public.sf_post_version_restore(p_id uuid,p_version uuid) returns void language plpgsql security definer set search_path='' as $$
+declare v public.sf_studio_posts%rowtype;
+begin
+ perform public.sf_require_creator();
+ select jsonb_populate_record(null::public.sf_studio_posts,snapshot) into v from public.sf_post_versions where id=p_version and post_id=p_id;
+ if not found then raise exception 'Version unavailable';end if;
+ update public.sf_studio_posts set title=v.title,body=v.body,kind=v.kind,image=v.image,gallery=v.gallery,video=v.video,pinned=v.pinned,published_at=v.published_at,event_at=v.event_at,story_until=v.story_until where id=p_id and archived_at is null;
+ if not found then raise exception 'Post unavailable';end if;
+ insert into public.sf_studio_audit(actor,action,target) values(auth.uid(),'post:VERSION_RESTORE',p_id::text);
+end;$$;
+revoke all on function public.sf_post_version_guard(),public.sf_studio_delete_post(uuid),public.sf_studio_posts_all(),public.sf_post_trash(),public.sf_post_restore(uuid),public.sf_post_history(uuid),public.sf_post_version_restore(uuid,uuid) from public,anon,authenticated;
+grant execute on function public.sf_studio_delete_post(uuid),public.sf_studio_posts_all(),public.sf_post_trash(),public.sf_post_restore(uuid),public.sf_post_history(uuid),public.sf_post_version_restore(uuid,uuid) to authenticated;
 notify pgrst,'reload schema';
 commit;
