@@ -91,7 +91,7 @@ language plpgsql security definer set search_path='' as $$
 declare uid uuid:=public.sf_require_verified(); a public.sf_chat_media%rowtype;
 begin
  select * into a from public.sf_chat_media where id=p_id and sender=uid and recipient=p_other;
- if not found or not exists(select 1 from storage.objects where bucket_id='sf-chat-private' and name=a.path) then raise exception 'Attachment unavailable';end if;
+ if not found or not exists(select 1 from storage.objects where bucket_id='sf-chat-private' and name=a.path and case when metadata->>'size' ~ '^[0-9]{1,9}$' then (metadata->>'size')::bigint=a.bytes else false end) then raise exception 'Attachment unavailable';end if;
  perform public.sf_evo_send(p_other,p_id,case when coalesce(btrim(p_body),'')='' then case a.kind when 'image' then 'Фотография' when 'video' then 'Видео' else 'Голосовое сообщение' end else p_body end);
 end;$$;
 create or replace function public.sf_chat_v3(p_other uuid) returns jsonb
@@ -162,5 +162,31 @@ $$;
 revoke all on function public.sf_signal_user(uuid),public.sf_signal_message(),public.sf_signal_feed(),public.sf_chat_reserve(uuid,uuid,text,text,int),public.sf_chat_object_write(text),public.sf_chat_object_read(text),public.sf_chat_send_media(uuid,uuid,text),public.sf_chat_v3(uuid),public.sf_chat_edit(uuid,text,boolean),public.sf_runtime_get(),public.sf_runtime_set(boolean,text),public.sf_runtime_diagnostics(),public.sf_story_seen(uuid),public.sf_story_count(uuid) from public,anon,authenticated;
 grant execute on function public.sf_chat_reserve(uuid,uuid,text,text,int),public.sf_chat_object_write(text),public.sf_chat_object_read(text),public.sf_chat_send_media(uuid,uuid,text),public.sf_chat_v3(uuid),public.sf_chat_edit(uuid,text,boolean),public.sf_runtime_set(boolean,text),public.sf_runtime_diagnostics(),public.sf_story_seen(uuid) to authenticated;
 grant execute on function public.sf_runtime_get(),public.sf_story_count(uuid) to anon,authenticated;
+-- Shared lease for Edge webhook and existing scheduled worker.
+alter table public.sf_notices add column if not exists push_lease uuid;
+alter table public.sf_notices add column if not exists push_lease_until timestamptz;
+create or replace function public.sf_push_claim(p_id uuid,p_lease uuid) returns jsonb
+language plpgsql security definer set search_path='' as $$
+declare n public.sf_notices%rowtype;
+begin
+ if p_lease is null then raise exception 'Lease required';end if;
+ update public.sf_notices set push_lease=p_lease,push_lease_until=now()+interval '2 minutes'
+ where id=p_id and push_state='queued' and acknowledged_at is null and dismissed_at is null and created_at>now()-interval '7 days'
+ and (push_lease_until is null or push_lease_until<=now()) returning * into n;
+ if not found then return null;end if;
+ return (select jsonb_build_object('id',n.id,'kind',n.kind,'device_token',d.token,'sound_version',coalesce(d.sound_version,1),'public_post_title',p.title,'public_post_body',left(p.body,160),'public_post_image',p.image)
+ from (select 1) x left join lateral (select token,sound_version from public.sf_devices where user_id=n.user_id order by updated_at desc limit 1) d on true
+ left join public.sf_notice_campaigns c on c.id=n.campaign_id left join public.sf_studio_posts p on p.id=c.post_id and p.published_at<=now() and (p.story_until is null or p.story_until>now()));
+end;$$;
+create or replace function public.sf_push_finish(p_id uuid,p_lease uuid,p_state text,p_ticket text,p_token text) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+ if p_lease is null or p_state is null or p_state not in ('sent','failed') or (p_state='sent' and (coalesce(p_ticket,'')='' or coalesce(p_token,'')='')) then raise exception 'Invalid delivery result';end if;
+ update public.sf_notices set push_state=p_state,push_ticket=case when p_state='sent' then p_ticket end,push_token=case when p_state='sent' then p_token end,push_at=case when p_state='sent' then now() end,push_lease=null,push_lease_until=null
+ where id=p_id and push_state='queued' and push_lease=p_lease;
+ return found;
+end;$$;
+revoke all on function public.sf_push_claim(uuid,uuid),public.sf_push_finish(uuid,uuid,text,text,text) from public,anon,authenticated;
+grant execute on function public.sf_push_claim(uuid,uuid),public.sf_push_finish(uuid,uuid,text,text,text) to service_role;
 notify pgrst,'reload schema';
 commit;

@@ -17,6 +17,7 @@ export type Profile=z.infer<typeof profileSchema>;
 const sessionSchema=z.object({access_token:z.string().min(1),refresh_token:z.string().min(1)});
 type Session=z.infer<typeof sessionSchema>;
 let session:Session|null=null;
+export async function liveAccessToken(){return (session??await refreshSession())?.access_token??null;}
 let refreshJob:Promise<Session|null>|null=null;
 let epoch=0;
 async function api(path:string,options:RequestInit={},token?:string):Promise<unknown>{
@@ -361,7 +362,7 @@ export async function restrictionSet(id:string,scope:'account'|'communication'|'
 export async function proAnalytics(){return z.object({comments:z.number(),messages:z.number(),clans:z.number(),restrictions:z.number()}).parse(await studioRpc('sf_pro_analytics'));}
 
 export function liveCredentials(){return {base,key};}
-export async function liveAccessToken(){return (session??await refreshSession())?.access_token??null;}
+
 export async function uploadChatMedia(other:string,id:string,kind:'image'|'video'|'voice',mime:string,bytes:ArrayBuffer){
  const path=z.string().parse(await studioRpc('sf_chat_reserve',{p_other:other,p_id:id,p_kind:kind,p_mime:mime,p_bytes:bytes.byteLength}));
  if(!/^[a-f0-9-]{36}\/[a-f0-9-]{36}\.(jpg|png|webp|mp4|m4a)$/.test(path))throw Error('Invalid attachment path');

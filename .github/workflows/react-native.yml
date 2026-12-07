@@ -32,7 +32,7 @@ jobs:
       - name: Проверка миграции и прав в изолированной PostgreSQL
         run: |
           set -euo pipefail
-          for file in backend/tests/evolution-fixture.sql backend/supabase/022_evolution.sql backend/tests/evolution-integration.sql backend/tests/inline-admin-fixture.sql backend/supabase/023_inline_admin.sql backend/tests/inline-admin-integration.sql backend/tests/platform-pro-fixture.sql backend/supabase/024_platform_pro.sql backend/tests/platform-pro-integration.sql; do
+          for file in backend/tests/evolution-fixture.sql backend/supabase/022_evolution.sql backend/tests/evolution-integration.sql backend/tests/inline-admin-fixture.sql backend/supabase/023_inline_admin.sql backend/tests/inline-admin-integration.sql backend/tests/platform-pro-fixture.sql backend/supabase/024_platform_pro.sql backend/tests/platform-pro-integration.sql backend/tests/next-level-fixture.sql backend/supabase/025_next_level.sql backend/tests/next-level-integration.sql; do
             docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -v ON_ERROR_STOP=1 < "$file"
           done
   build:

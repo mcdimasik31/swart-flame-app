@@ -1,0 +1,5 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/025_next_level.sql'),'utf8');
+test('private attachment uses reservation, authenticated friendship checks and private bucket',()=>{assert.match(sql,/'sf-chat-private','sf-chat-private',false/);assert.match(sql,/auth.uid\(\) in\(a.sender,a.recipient\)/);assert.match(sql,/not m.hidden/);assert.match(sql,/metadata->>'size'/);});
+test('realtime exposes signal rather than message content',()=>{assert.match(sql,/create table if not exists public.sf_live_signal\(\s*user_id uuid primary key[^;]+revision bigint/);assert.match(sql,/using\(user_id=\(select auth.uid\(\)\)\)/);assert.match(sql,/alter publication supabase_realtime add table/);});
+test('instant and scheduled push share leased claim and finish RPCs',()=>{assert.match(sql,/push_lease_until<=now\(\)/);assert.match(sql,/push_lease=p_lease/);assert.match(sql,/grant execute on function public.sf_push_claim\(uuid,uuid\),public.sf_push_finish\(uuid,uuid,text,text,text\) to service_role/);});

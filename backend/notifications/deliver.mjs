@@ -1,4 +1,5 @@
 import {pathToFileURL} from 'node:url';
+import {randomUUID} from 'node:crypto';
 export function shouldEmail(n,now=Date.now()){
  return !!n.email&&!n.email_sent_at&&!n.acknowledged_at&&(n.push_state==='failed'||now-Date.parse(n.created_at)>=30*60*1000)&&(!n.email_attempt_at||now-Date.parse(n.email_attempt_at)>=15*60*1000);
 }
@@ -27,11 +28,16 @@ async function main(){
  for(const n of rows){
   try{
    if(n.push_state==='queued'){
-    if(!n.device_token){await patch(n.id,{push_state:'failed'});n.push_state='failed';}
+    const lease=randomUUID();let claimed=null,leaseSupported=true;
+    try{claimed=await db('rpc/sf_push_claim',{p_id:n.id,p_lease:lease});}catch(e){if(!String(e).includes('HTTP 404'))throw e;leaseSupported=false;}
+    if(leaseSupported&&!claimed)continue;
+    if(claimed)Object.assign(n,claimed);
+    const finish=async(state,ticket=null)=>{if(leaseSupported){const ok=await db('rpc/sf_push_finish',{p_id:n.id,p_lease:lease,p_state:state,p_ticket:ticket,p_token:state==='sent'?n.device_token:null});if(!ok)throw Error('Push lease no longer owned');}else await patch(n.id,state==='sent'?{push_state:'sent',push_ticket:ticket,push_token:n.device_token,push_at:new Date().toISOString()}:{push_state:'failed'});n.push_state=state;};
+    if(!n.device_token){await finish('failed');}
     else{
      const ticket=(await expo('send',pushPayload(n))).data;
-     if(ticket?.status==='ok'&&ticket.id){await patch(n.id,{push_state:'sent',push_ticket:ticket.id,push_token:n.device_token,push_at:new Date().toISOString()});n.push_state='sent';}
-     else if(ticket?.status==='error'){await patch(n.id,{push_state:'failed'});n.push_state='failed';}
+     if(ticket?.status==='ok'&&ticket.id){await finish('sent',ticket.id);}
+     else if(ticket?.status==='error'){await finish('failed');}
      else throw Error('Unexpected push response');
     }
    }else if(n.push_ticket&&Date.now()-Date.parse(n.push_at)>15*60*1000){
