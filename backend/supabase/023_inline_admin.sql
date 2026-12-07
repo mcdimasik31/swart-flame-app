@@ -67,11 +67,11 @@ alter table public.sf_author_override enable row level security;
 revoke all on public.sf_author_override from public,anon,authenticated;
 grant all on public.sf_author_override to service_role;
 create or replace function public.sf_author_get() returns jsonb
-language sql stable security definer set search_path='' as $
+language sql stable security definer set search_path='' as $$
  select jsonb_build_object('name',name,'bioRu',bio,'photo',photo,'links',links) from public.sf_author_override where singleton;
-$;
+$$;
 create or replace function public.sf_author_save(p_name text,p_bio text,p_photo text,p_links jsonb) returns void
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 begin
  perform public.sf_require_creator();
  if p_links is null or jsonb_typeof(p_links)<>'array' then raise exception 'Invalid links';end if;
@@ -79,7 +79,7 @@ begin
  insert into public.sf_author_override(singleton,name,bio,photo,links) values(true,btrim(p_name),p_bio,p_photo,p_links)
  on conflict(singleton) do update set name=excluded.name,bio=excluded.bio,photo=excluded.photo,links=excluded.links;
  insert into public.sf_studio_audit(actor,action,target) values(auth.uid(),'sf_author_override:UPDATE','author');
-end;$;
+end;$$;
 revoke all on function public.sf_author_get(),public.sf_author_save(text,text,text,jsonb) from public,anon,authenticated;
 grant execute on function public.sf_author_get() to anon,authenticated;
 grant execute on function public.sf_author_save(text,text,text,jsonb) to authenticated;
