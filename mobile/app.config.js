@@ -2,6 +2,7 @@ module.exports = ({ config }) => ({
   ...config,
   name: "Swart Flame",
   slug: "swart-flame",
+  scheme: process.env.SF_PRODUCTION === "1" ? "swartflame" : "swartflame-preview",
   version: "1.0.0",
   orientation: "default",
   userInterfaceStyle: "dark",
@@ -9,7 +10,7 @@ module.exports = ({ config }) => ({
   platforms: ["android"],
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
-    versionCode: 35,
+    versionCode: 36,
     ...(process.env.SF_PRODUCTION === "1" && process.env.SF_GOOGLE_SERVICES_JSON ? {googleServicesFile:'./google-services.json'} : {}),
     adaptiveIcon: {foregroundImage:"./assets/adaptive-icon.png",backgroundColor:"#000000"},
     allowBackup: false,

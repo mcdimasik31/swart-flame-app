@@ -33,6 +33,7 @@ import {ToastProvider,useToast} from './Toast';
 import {DialogProvider,useDialog} from './Dialog';
 import {UpdatePanel,useUpdateCheck} from './UpdatePanel';
 import {WidgetPanel,useProgressWidget} from './WidgetPanel';
+import {widgetRoute} from './widgetData';
 import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth,readStudioPosts,StudioPost,readStudioCatalog,StudioItem,FeedMetric,feedMetrics,interactPost,readPublicCache,savePublicCache,musicLibrary,MusicLibrary,noticeTarget,refreshOwnProfile} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme,design} from './theme';
@@ -97,6 +98,7 @@ function Shell(){
  const [drawerOpen,setDrawerOpen]=useState(false);
  const [profile,setProfile]=useState<Profile|null>(null),[restoring,setRestoring]=useState(accountConfigured);
  const widget=useProgressWidget(profile,restoring,selected);
+ useEffect(()=>{let active=true;const navigate=(url:string|null)=>{const route=widgetRoute(url);if(active&&route){setDrawerOpen(false);setSelected(route);}};void Linking.getInitialURL().then(navigate).catch(()=>{});const sub=Linking.addEventListener('url',e=>navigate(e.url));return()=>{active=false;sub.remove();};},[]);
  const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]),[studioPosts,setStudioPosts]=useState<StudioPost[]>([]);
  const delivery=useNotificationDelivery(profile,id=>{setDrawerOpen(false);setSelected('notifications');if(id)void noticeTarget(id).then(p=>{if(p){setSelected('home');dialog(p.title,p.body);}}).catch(()=>{});});
  useEffect(()=>{if(selected==='notifications'||selected==='studio')void delivery.refreshUnread();},[selected,delivery.refreshUnread]);
