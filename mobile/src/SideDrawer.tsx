@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState} from 'react';
 import {Animated,Easing,Platform,Pressable,ScrollView,StyleSheet,Text,View,useWindowDimensions} from 'react-native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {Image} from 'expo-image';
-import {Home,BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw,Settings,Search,Bookmark,Users} from 'lucide-react-native';
+import {Home,BookOpen,ShoppingBag,Archive,Trophy,Gamepad2,Music,UserRound,Contact,X,ChevronRight,RefreshCw,Settings,Search,Bookmark,Users,Flame} from 'lucide-react-native';
 import * as Haptics from 'expo-haptics';
 import {gold,charcoal,darkTheme,font} from './theme';
 import {DOCK_HEIGHT,dockBottomInset} from './dockGeometry';
@@ -11,6 +11,7 @@ export const sections=[
  {id:'home',label:'Главная',Icon:Home},
  {id:'books',label:'Книги',Icon:BookOpen},
  {id:'merch',label:'Мерч',Icon:ShoppingBag},
+ {id:'sparks',label:'Магазин за Искры',Icon:Flame},
  {id:'treasure',label:'Казачий клад',Icon:Archive},
  {id:'tournament',label:'Турнир',Icon:Trophy},
  {id:'game',label:'Игра',Icon:Gamepad2},

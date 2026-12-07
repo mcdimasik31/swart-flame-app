@@ -1,0 +1,3 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/021_admin_flags.sql'),'utf8');
+test('server keeps singleton owner and permits A+ self-edit',()=>{assert.match(sql,/having count\(\*\)=1/);assert.match(sql,/'can_edit',public\.sf_is_studio_owner\(\) or \(p\.role='citizen'/);assert.match(sql,/Protected owner role/);assert.match(sql,/old_role='creator' or p_role is distinct from old_role\) and not public\.sf_is_studio_owner\(\)/);assert.match(sql,/pg_advisory_xact_lock\(74005120\)/);});

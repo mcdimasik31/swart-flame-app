@@ -9,7 +9,7 @@ module.exports = ({ config }) => ({
   platforms: ["android"],
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
-    versionCode: 33,
+    versionCode: 34,
     ...(process.env.SF_PRODUCTION === "1" && process.env.SF_GOOGLE_SERVICES_JSON ? {googleServicesFile:'./google-services.json'} : {}),
     adaptiveIcon: {foregroundImage:"./assets/adaptive-icon.png",backgroundColor:"#000000"},
     allowBackup: false,

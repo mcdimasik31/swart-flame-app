@@ -11,7 +11,8 @@ const base=String(extra?.supabaseUrl??'').trim().replace(/\/+$/,'');
 const key=String(extra?.supabaseKey??'').trim();
 export const accountConfigured=safeHttps(base)&&!!key;
 const storage='sf.refresh.v1';
-const profileSchema=z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator'])});
+const adminFlagSchema=z.enum(['','A','A+']);
+const profileSchema=z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),admin_flag:adminFlagSchema.optional()});
 export type Profile=z.infer<typeof profileSchema>;
 const sessionSchema=z.object({access_token:z.string().min(1),refresh_token:z.string().min(1)});
 type Session=z.infer<typeof sessionSchema>;
@@ -51,7 +52,9 @@ export async function authorized(path:string,options:RequestInit={}){
 }
 async function getProfile():Promise<Profile>{
  const data=await authorized('/rest/v1/sf_profiles?select=id,display_name,role');
- return z.array(profileSchema).length(1).parse(data)[0];
+ const profile=z.array(profileSchema).length(1).parse(data)[0];
+ if(profile.role==='creator'){try{profile.admin_flag=adminFlagSchema.parse(await studioRpc('sf_my_admin_flag'));}catch{}}
+ return profile;
 }
 export async function restoreProfile():Promise<Profile|null>{
  if(!accountConfigured)return null;
@@ -318,7 +321,7 @@ export async function uploadPostImage(name:string,mime:string,bytes:ArrayBuffer)
  await authorized('/storage/v1/object/sf-post-images/'+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':mime,'x-upsert':'false'},body:bytes});
  return base+'/storage/v1/object/public/sf-post-images/'+encodeURIComponent(name);
 }
-const adminMemberSchema=z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),verified:z.boolean(),xp:z.number().int(),balance:z.number().int(),is_owner:z.boolean(),can_edit:z.boolean(),can_assign_role:z.boolean()});
+const adminMemberSchema=z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),verified:z.boolean(),xp:z.number().int(),balance:z.number().int(),is_owner:z.boolean(),admin_flag:adminFlagSchema.optional(),can_edit:z.boolean(),can_assign_role:z.boolean()});
 export type AdminMember=z.infer<typeof adminMemberSchema>;
 export async function studioMember(id:string){return adminMemberSchema.parse(await studioRpc('sf_studio_member',{p_id:id}));}
 export async function studioMemberSave(previous:AdminMember,next:{display_name:string;role:AdminMember['role'];avatar:AdminMember['avatar'];xp:number;balance:number},reason:string,request:string){
@@ -330,3 +333,6 @@ export async function notifyV3(audience:'self'|'all'|'user',kind:string,title:st
 export async function campaignHistory(){return z.array(z.object({id:z.string().uuid(),title:z.string(),audience:z.string(),kind:z.string(),created_at:z.string(),scheduled_for:z.string(),state:z.enum(['pending','queued','cancelled']),recipients:z.number(),waiting:z.number(),accepted:z.number(),provider_accepted:z.number(),failed:z.number(),read:z.number(),emailed:z.number()})).parse(await studioRpc('sf_studio_campaign_history'));}
 export async function cancelCampaign(id:string){await studioRpc('sf_studio_cancel_campaign',{p_id:id});}
 export async function noticeTarget(id:string){return z.object({id:z.string().uuid(),title:z.string(),body:z.string(),image:z.string()}).nullable().parse(await studioRpc('sf_notice_target',{p_id:id}));}
+
+export async function studioUsersWithFlags(query:string){return z.array(z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),created_at:z.string(),visits:z.number(),admin_flag:adminFlagSchema})).parse(await studioRpc('sf_studio_users_flags',{p_query:query}));}
+export async function refreshOwnProfile(){return getProfile();}
