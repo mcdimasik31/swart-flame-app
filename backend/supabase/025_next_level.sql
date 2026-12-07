@@ -193,8 +193,10 @@ alter table public.sf_studio_posts add column if not exists archived_at timestam
 alter table public.sf_studio_posts add column if not exists archived_published_at timestamptz;
 create table if not exists public.sf_post_versions(
  id uuid primary key default gen_random_uuid(),post_id uuid not null references public.sf_studio_posts(id) on delete cascade,
- snapshot jsonb not null,created_at timestamptz not null default now(),actor uuid references auth.users(id) on delete set null
+ snapshot jsonb not null,created_at timestamptz not null default clock_timestamp(),actor uuid references auth.users(id) on delete set null,edit_tx bigint
 );
+alter table public.sf_post_versions add column if not exists edit_tx bigint;
+create unique index if not exists sf_post_versions_tx on public.sf_post_versions(post_id,edit_tx) where edit_tx is not null;
 create index if not exists sf_post_versions_recent on public.sf_post_versions(post_id,created_at desc,id);
 alter table public.sf_post_versions enable row level security;
 revoke all on public.sf_post_versions from public,anon,authenticated;
@@ -203,7 +205,7 @@ create or replace function public.sf_post_version_guard() returns trigger langua
 begin
  if old.archived_at is not null and new.archived_at is not null and new is distinct from old then raise exception 'Restore archived post first' using errcode='42501';end if;
  if old.archived_at is null and new.archived_at is null and (old.title,old.body,old.image,old.gallery,old.video,old.kind,old.pinned,old.published_at,old.event_at,old.story_until) is distinct from (new.title,new.body,new.image,new.gallery,new.video,new.kind,new.pinned,new.published_at,new.event_at,new.story_until) then
- insert into public.sf_post_versions(post_id,snapshot,actor) values(old.id,to_jsonb(old),auth.uid());
+ insert into public.sf_post_versions(post_id,snapshot,actor,edit_tx) values(old.id,to_jsonb(old),auth.uid(),txid_current()) on conflict do nothing;
  delete from public.sf_post_versions where id in(select id from public.sf_post_versions where post_id=old.id order by created_at desc,id desc offset 20);
  end if;
  return new;
@@ -239,7 +241,7 @@ create or replace function public.sf_post_version_restore(p_id uuid,p_version uu
 declare v public.sf_studio_posts%rowtype;
 begin
  perform public.sf_require_creator();
- select jsonb_populate_record(null::public.sf_studio_posts,snapshot) into v from public.sf_post_versions where id=p_version and post_id=p_id;
+ select (jsonb_populate_record(null::public.sf_studio_posts,snapshot)).* into v from public.sf_post_versions where id=p_version and post_id=p_id;
  if not found then raise exception 'Version unavailable';end if;
  update public.sf_studio_posts set title=v.title,body=v.body,kind=v.kind,image=v.image,gallery=v.gallery,video=v.video,pinned=v.pinned,published_at=v.published_at,event_at=v.event_at,story_until=v.story_until where id=p_id and archived_at is null;
  if not found then raise exception 'Post unavailable';end if;
