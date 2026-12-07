@@ -1,7 +1,7 @@
 import React,{useEffect,useRef,useState} from 'react';
 import {Text,View,Switch,Pressable} from 'react-native';
 import {Flame,Award,Trophy} from 'lucide-react-native';
-import {Profile,Progress,progressSummary,claimReward,setLeaderboard,leaderboard,renameProfile,shopOrders,ShopOrder,friendlyError,ProfileStyle,equipStyle,myStyle} from './account';
+import {Profile,Progress,progressSummary,claimReward,setLeaderboard,leaderboard,shopOrders,ShopOrder,friendlyError,ProfileStyle,equipStyle,myStyle} from './account';
 import {cosmetics} from './profileStyles';
 import {progressRank} from './progression';
 import {evolutionState} from './evolutionApi';
@@ -11,14 +11,14 @@ import {useDialog} from './Dialog';
 import {gold} from './theme';
 function Fold({title,children}:{title:string;children:React.ReactNode}){const [expanded,setExpanded]=useState(false);return <Card><Pressable accessibilityRole="button" accessibilityState={{expanded}} onPress={()=>setExpanded(v=>!v)} style={s.row}><Text style={[s.title,{flex:1}]}>{title}</Text><Text style={s.gold}>{expanded?'−':'+'}</Text></Pressable>{expanded&&children}</Card>;}
 export default function ProgressPanel({profile,onProfile,profileStyle,onStyle}:{profile:Profile;onProfile:(p:Profile)=>void;profileStyle:ProfileStyle;onStyle:(v:ProfileStyle)=>void}){
- const toast=useToast(),dialog=useDialog(),[data,setData]=useState<Progress|null>(null),[name,setName]=useState(profile.display_name),[busy,setBusy]=useState(false),[error,setError]=useState(false),[leaders,setLeaders]=useState<Awaited<ReturnType<typeof leaderboard>>>([]),[orders,setOrders]=useState<ShopOrder[]>([]),[showOrders,setShowOrders]=useState(false),[showLeaders,setShowLeaders]=useState(false),[showHistory,setShowHistory]=useState(false);
+ const toast=useToast(),dialog=useDialog(),[data,setData]=useState<Progress|null>(null),[busy,setBusy]=useState(false),[error,setError]=useState(false),[leaders,setLeaders]=useState<Awaited<ReturnType<typeof leaderboard>>>([]),[orders,setOrders]=useState<ShopOrder[]>([]),[showOrders,setShowOrders]=useState(false),[showLeaders,setShowLeaders]=useState(false),[showHistory,setShowHistory]=useState(false);
  const [evoTitle,setEvoTitle]=useState('');
  const lock=useRef(false),alive=useRef(true);
  const load=async()=>{const [p,e]=await Promise.all([progressSummary(),evolutionState().catch(()=>null)]);if(alive.current){setData(p);setEvoTitle(e?.title??'');}};
  const run=async(action:()=>Promise<void>)=>{if(lock.current)return;lock.current=true;setBusy(true);setError(false);try{await action();}catch(e){if(alive.current)setError(true);toast({kind:'error',title:'Операция не выполнена',body:friendlyError(e)});}finally{lock.current=false;if(alive.current)setBusy(false);}};
  useEffect(()=>{alive.current=true;void run(load);return()=>{alive.current=false;};},[]);
  const rank=progressRank(data?.xp??0);
- return <View style={{gap:12}}><Fold title="Редактирование имени"><Field label="Имя участника" value={name} change={setName} max={60}/><Btn label="Сохранить имя" disabled={busy||!name.trim()||name.trim()===profile.display_name} run={()=>void run(async()=>{onProfile(await renameProfile(name));toast({kind:'success',title:'Имя сохранено'});})}/></Fold>
+ return <View style={{gap:12}}>
  {error&&<Text style={s.muted}>Проверьте соединение и миграцию 011.</Text>}{data&&<><Card><View style={s.row}><Flame color={gold} size={26}/><View style={{flex:1}}><Text style={s.gold}>{data.balance} Искр</Text><Text style={s.body}>{rank.rank} · уровень {rank.level}</Text>{!!evoTitle&&<Text style={s.gold}>{evoTitle}</Text>}</View></View><Text style={s.muted}>{data.xp} XP · {rank.progress}/100 до следующего уровня</Text><View style={{height:8,backgroundColor:'#454545',borderRadius:4}}><View style={{height:8,width:(rank.progress+'%') as any,backgroundColor:gold,borderRadius:4}}/></View><Text style={s.muted}>Искры — виртуальные знаки, не деньги. Начисления только за подтверждённую активность.</Text><Btn label="Обновить прогресс" secondary disabled={busy} run={()=>void run(load)}/></Card>
  <Fold title="Достижения">{[{t:'Первый шаг',ok:data.visits>=1},{t:'Неделя во вселенной',ok:data.visits>=7},{t:'Искатель клада',ok:data.quests>=1},{t:'Участник турнира',ok:data.tournaments>=1},{t:'Чемпион',ok:data.wins>=1},{t:'Легенда',ok:rank.level>=50},{t:'Бессмертный',ok:rank.level>=100},{t:'Коллекционер',ok:data.rewards.filter(r=>r.owned).length>=5}].map(x=><Text key={x.t} style={x.ok?s.gold:s.muted}>{x.ok?'✓':'○'} {x.t}</Text>)}</Fold>
  <Fold title="Мои награды и украшения"><Text style={s.body}>Получено: {data.rewards.filter(r=>r.owned).length}</Text>{data.rewards.filter(r=>r.owned).map(r=><Text key={r.id} style={s.muted}>✓ {r.title}</Text>)}</Fold>

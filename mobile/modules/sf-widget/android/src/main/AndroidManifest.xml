@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<manifest xmlns:android="http://schemas.android.com/apk/res/android"><application>
-<receiver android:name="expo.modules.sfwidget.SfProgressWidget" android:label="Swart Flame — средний" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/sf_widget_info"/></receiver>
-<receiver android:name="expo.modules.sfwidget.SfSmallWidget" android:label="Swart Flame — малый" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/sf_widget_info_small"/></receiver>
-<receiver android:name="expo.modules.sfwidget.SfLargeWidget" android:label="Swart Flame — большой" android:exported="false"><intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter><meta-data android:name="android.appwidget.provider" android:resource="@xml/sf_widget_info_large"/></receiver>
-</application></manifest>

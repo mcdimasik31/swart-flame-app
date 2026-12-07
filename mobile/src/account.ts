@@ -336,3 +336,7 @@ export async function noticeTarget(id:string){return z.object({id:z.string().uui
 
 export async function studioUsersWithFlags(query:string){return z.array(z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),created_at:z.string(),visits:z.number(),admin_flag:adminFlagSchema})).parse(await studioRpc('sf_studio_users_flags',{p_query:query}));}
 export async function refreshOwnProfile(){return getProfile();}
+
+export async function commentDeleteAdmin(id:string){await studioRpc('sf_comment_delete_admin',{p_id:id});}
+export async function hiddenFeedList(){if(!accountConfigured)return [];return z.array(z.string()).parse(await api('/rest/v1/rpc/sf_hidden_feed_list',{method:'POST',body:'{}'}));}
+export async function hiddenFeedSet(id:string,hidden:boolean){await studioRpc('sf_hidden_feed_set',{p_id:id,p_hidden:hidden});}
