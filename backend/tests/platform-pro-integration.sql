@@ -35,6 +35,7 @@ end;$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
 do $$begin
  if public.sf_my_restriction()->>'scope'<>'communication' then raise exception 'Restriction missing';end if;
+ begin perform public.sf_clan_report('40000000-0000-0000-0000-000000000001');raise exception 'Nonmember report allowed';exception when insufficient_privilege then null;end;
  if public.sf_friend_profile('00000000-0000-0000-0000-000000000003')->>'xp' is null then raise exception 'Opt-in not reflected';end if;
  begin perform public.sf_comment_edit((public.sf_comments_thread('20000000-0000-0000-0000-000000000001')->0->>'id')::uuid,'Blocked');raise exception 'Restricted edit allowed';exception when insufficient_privilege then null;end;
  begin perform public.sf_clan_chat((public.sf_evo_clans_list()->0->>'id')::uuid);raise exception 'Nonmember chat allowed';exception when insufficient_privilege then null;end;
@@ -54,4 +55,14 @@ do $$begin
 end;$$;
 select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
 select public.sf_restriction_set('00000000-0000-0000-0000-000000000002','clear',0,'Test clear');
+reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+select public.sf_evo_clan_action('join',(public.sf_evo_clans_list()->0->>'id')::uuid);
+select public.sf_clan_report('40000000-0000-0000-0000-000000000001');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000004',false);
+do $$begin if jsonb_array_length(public.sf_clan_reports_admin())<>1 then raise exception 'Clan report missing';end if;perform public.sf_clan_moderate('40000000-0000-0000-0000-000000000001',true);end;$$;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000003',false);
+do $$begin if jsonb_array_length(public.sf_clan_chat((public.sf_evo_clans_list()->0->>'id')::uuid))<>0 then raise exception 'Hidden clan message visible';end if;end;$$;
 reset role;

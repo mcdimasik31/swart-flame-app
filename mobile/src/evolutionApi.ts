@@ -23,3 +23,7 @@ export async function clanSend(clan:string,id:string,body:string){await rpc('sf_
 
 export async function shareProgressGet(){return z.boolean().parse(await rpc('sf_social_progress_get'));}
 export async function shareProgressSet(enabled:boolean){await rpc('sf_social_progress_set',{p_enabled:enabled});}
+
+export async function clanReport(id:string){await rpc('sf_clan_report',{p_id:id});}
+export async function clanReports(){return z.array(z.object({id:z.string(),body:z.string(),sender:z.string(),clan:z.string(),created_at:z.string()})).parse(await rpc('sf_clan_reports_admin'));}
+export async function clanModerate(id:string,hide:boolean){await rpc('sf_clan_moderate',{p_id:id,p_hide:hide});}

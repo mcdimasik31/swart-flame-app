@@ -164,6 +164,7 @@ create table if not exists public.sf_clan_messages(
  id uuid primary key default gen_random_uuid(),clan_id uuid not null references public.sf_evo_clans(id) on delete cascade,
  sender uuid not null references auth.users(id) on delete cascade,body text not null check(char_length(body) between 1 and 1000),created_at timestamptz not null default now()
 );
+alter table public.sf_clan_messages add column if not exists hidden boolean not null default false;
 create index if not exists sf_clan_messages_recent on public.sf_clan_messages(clan_id,created_at desc);
 create index if not exists sf_clan_messages_sender on public.sf_clan_messages(sender,created_at desc);
 alter table public.sf_clan_messages enable row level security;
@@ -174,7 +175,7 @@ language plpgsql stable security definer set search_path='' as $$
 declare uid uuid:=public.sf_require_verified();
 begin
  if not exists(select 1 from public.sf_evo_clan_members m join public.sf_evo_clans g on g.id=m.clan_id and g.active where m.user_id=uid and m.clan_id=p_clan) then raise exception 'Clan unavailable' using errcode='42501';end if;
- return (select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at,r.id),'[]'::jsonb) from (select m.id,m.sender,p.display_name as name,m.body,m.created_at from public.sf_clan_messages m join public.sf_profiles p on p.id=m.sender join public.sf_social_preferences pref on pref.user_id=m.sender and pref.discoverable where m.clan_id=p_clan and not exists(select 1 from public.sf_social_blocks b where (b.blocker=uid and b.target=m.sender) or (b.blocker=m.sender and b.target=uid)) order by m.created_at desc,m.id desc limit 100) r);
+ return (select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at,r.id),'[]'::jsonb) from (select m.id,m.sender,p.display_name as name,m.body,m.created_at from public.sf_clan_messages m join public.sf_profiles p on p.id=m.sender join public.sf_social_preferences pref on pref.user_id=m.sender and pref.discoverable where m.clan_id=p_clan and not m.hidden and not exists(select 1 from public.sf_social_blocks b where (b.blocker=uid and b.target=m.sender) or (b.blocker=m.sender and b.target=uid)) order by m.created_at desc,m.id desc limit 100) r);
 end;$$;
 create or replace function public.sf_clan_send(p_clan uuid,p_id uuid,p_body text) returns void
 language plpgsql security definer set search_path='' as $$
@@ -186,6 +187,35 @@ begin
  if exists(select 1 from public.sf_clan_messages where id=p_id and sender=uid and clan_id=p_clan) then return;end if;
  if exists(select 1 from public.sf_clan_messages where sender=uid and created_at>now()-interval '3 seconds') or (select count(*) from public.sf_clan_messages where sender=uid and created_at>now()-interval '1 day')>=100 then raise exception 'Message cooldown' using errcode='PT429';end if;
  insert into public.sf_clan_messages(id,clan_id,sender,body) values(p_id,p_clan,uid,btrim(p_body));
+end;$$;
+create table if not exists public.sf_clan_reports(
+ message_id uuid primary key references public.sf_clan_messages(id) on delete cascade,
+ reporter uuid not null references auth.users(id) on delete cascade,resolved boolean not null default false,created_at timestamptz not null default now()
+);
+alter table public.sf_clan_reports enable row level security;
+revoke all on public.sf_clan_reports from public,anon,authenticated;
+grant all on public.sf_clan_reports to service_role;
+create or replace function public.sf_clan_report(p_id uuid) returns void
+language plpgsql security definer set search_path='' as $$
+declare uid uuid:=public.sf_require_verified();
+begin
+ if not exists(select 1 from public.sf_clan_messages m join public.sf_evo_clan_members cm on cm.clan_id=m.clan_id and cm.user_id=uid join public.sf_evo_clans g on g.id=m.clan_id and g.active where m.id=p_id and m.sender<>uid and not m.hidden and not exists(select 1 from public.sf_social_blocks b where (b.blocker=uid and b.target=m.sender) or (b.blocker=m.sender and b.target=uid))) then raise exception 'Message unavailable' using errcode='42501';end if;
+ insert into public.sf_clan_reports(message_id,reporter) values(p_id,uid) on conflict do nothing;
+end;$$;
+create or replace function public.sf_clan_reports_admin() returns jsonb
+language plpgsql stable security definer set search_path='' as $$
+begin
+ perform public.sf_require_creator();
+ return (select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at desc),'[]'::jsonb) from (select m.id,m.body,p.display_name as sender,g.name as clan,r.created_at from public.sf_clan_reports r join public.sf_clan_messages m on m.id=r.message_id join public.sf_evo_clans g on g.id=m.clan_id join public.sf_profiles p on p.id=m.sender where not r.resolved order by r.created_at desc limit 100) r);
+end;$$;
+create or replace function public.sf_clan_moderate(p_id uuid,p_hide boolean) returns void
+language plpgsql security definer set search_path='' as $$
+begin
+ perform public.sf_require_creator();
+ update public.sf_clan_reports set resolved=true where message_id=p_id and not resolved;
+ if not found then raise exception 'Report unavailable';end if;
+ if coalesce(p_hide,false) then update public.sf_clan_messages set hidden=true where id=p_id;end if;
+ insert into public.sf_studio_audit(actor,action,target) values(auth.uid(),case when p_hide then 'clan_message:HIDE' else 'clan_report:DISMISS' end,p_id::text);
 end;$$;
 -- Generic notifications: never include private chat text on lock screens or email.
 create or replace function public.sf_social_notice() returns trigger
@@ -218,5 +248,7 @@ revoke all on function public.sf_comments_thread(uuid) from public,anon,authenti
 grant execute on function public.sf_comments_thread(uuid) to anon,authenticated;
 revoke all on function public.sf_social_progress_get(),public.sf_social_progress_set(boolean) from public,anon,authenticated;
 grant execute on function public.sf_social_progress_get(),public.sf_social_progress_set(boolean) to authenticated;
+revoke all on function public.sf_clan_report(uuid),public.sf_clan_reports_admin(),public.sf_clan_moderate(uuid,boolean) from public,anon,authenticated;
+grant execute on function public.sf_clan_report(uuid),public.sf_clan_reports_admin(),public.sf_clan_moderate(uuid,boolean) to authenticated;
 notify pgrst,'reload schema';
 commit;
