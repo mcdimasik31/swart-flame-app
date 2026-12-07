@@ -2,7 +2,7 @@ name: React Native — APK
 on:
   push:
     branches: [main]
-    paths: ['mobile/**', 'content/**', '.github/workflows/react-native.yml']
+    paths: ['mobile/**', 'content/**', 'backend/supabase/**', 'backend/tests/**', '.github/workflows/react-native.yml']
   workflow_dispatch:
     inputs:
       publish_release:
@@ -12,7 +12,31 @@ on:
 permissions:
   contents: read
 jobs:
+  evolution-sql:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local-test-only
+        options: >-
+          --health-cmd 'pg_isready -U postgres'
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Проверка миграции и прав в изолированной PostgreSQL
+        run: |
+          set -euo pipefail
+          for file in backend/tests/evolution-fixture.sql backend/supabase/022_evolution.sql backend/tests/evolution-integration.sql; do
+            docker exec -i "${{ job.services.postgres.id }}" psql -U postgres -v ON_ERROR_STOP=1 < "$file"
+          done
   build:
+    needs: evolution-sql
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 60

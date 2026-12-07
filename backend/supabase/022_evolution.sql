@@ -86,6 +86,7 @@ declare uid uuid:=public.sf_require_verified(); day text:=(now() at time zone 'E
  c public.sf_evo_codes%rowtype; p public.sf_evo_puzzles%rowtype; v text; k text; x int:=0; s int:=0; existing public.sf_xp_ledger%rowtype;
 begin
  perform public.sf_sync_progress(uid);
+ delete from public.sf_evo_attempts where user_id=uid and attempted_at<now()-interval '1 day';
  if p_action='chest' then
   k:='evo-chest:'||day;x:=10;s:=10+floor(random()*21)::int;
  elsif p_action='collection' then
@@ -119,6 +120,7 @@ begin
  perform public.sf_sync_progress(uid);
  if exists(select 1 from public.sf_xp_ledger where user_id=uid and event_key='evo-puzzle:'||p_id::text) then return jsonb_build_object('ok',true,'message','Тайна уже раскрыта');end if;
  if p_answer is null or char_length(btrim(p_answer)) not between 1 and 200 then return jsonb_build_object('ok',false,'message','Введите ответ');end if;
+ delete from public.sf_evo_attempts where user_id=uid and attempted_at<now()-interval '1 day';
  if (select count(*) from public.sf_evo_attempts where user_id=uid and kind='puzzle' and attempted_at>now()-interval '10 minutes')>=5 then return jsonb_build_object('ok',false,'message','Попробуйте через 10 минут');end if;
  select * into p from public.sf_evo_puzzles where id=p_id and active for share;
  if not found then return jsonb_build_object('ok',false,'message','Тайна недоступна');end if;
@@ -222,8 +224,9 @@ language plpgsql stable security definer set search_path='' as $$
 begin
  perform public.sf_require_creator();
  return jsonb_build_object(
- 'codes',(select coalesce(jsonb_agg(to_jsonb(c) order by c.expires_at desc),'[]'::jsonb) from (select code,xp,sparks,active,expires_at,max_uses,(select count(*) from public.sf_evo_code_claims r where r.code=x.code) as used from public.sf_evo_codes x order by expires_at desc limit 100) c),
- 'puzzles',(select coalesce(jsonb_agg(to_jsonb(p) order by p.created_at desc),'[]'::jsonb) from (select id,title,question,xp,sparks,active,created_at from public.sf_evo_puzzles order by created_at desc limit 100) p),
+ 'can_manage_rewards',public.sf_is_studio_owner(),
+ 'codes',(select coalesce(jsonb_agg(to_jsonb(c) order by c.expires_at desc),'[]'::jsonb) from (select code,xp,sparks,active,expires_at,max_uses,(select count(*) from public.sf_evo_code_claims r where r.code=x.code) as used from public.sf_evo_codes x where public.sf_is_studio_owner() order by expires_at desc limit 100) c),
+ 'puzzles',(select coalesce(jsonb_agg(to_jsonb(p) order by p.created_at desc),'[]'::jsonb) from (select id,title,question,xp,sparks,active,created_at from public.sf_evo_puzzles where public.sf_is_studio_owner() order by created_at desc limit 100) p),
  'reports',(select coalesce(jsonb_agg(to_jsonb(r) order by r.created_at desc),'[]'::jsonb) from (select m.id,m.body,p.display_name as sender,r.created_at from public.sf_evo_reports r join public.sf_evo_messages m on m.id=r.message_id join public.sf_profiles p on p.id=m.sender where not r.resolved order by r.created_at desc limit 100) r)
  );
 end;$$;
@@ -232,6 +235,7 @@ language plpgsql security definer set search_path='' as $$
 declare v text; x int; s int; lim int; days int; tid uuid; target text;
 begin
  perform public.sf_require_creator();
+ if p_action in ('code','puzzle','disable_code','disable_puzzle') and not public.sf_is_studio_owner() then raise exception 'A+ required for economy management' using errcode='42501';end if;
  if p_action in ('code','puzzle') then
   x:=(p_data->>'xp')::int;s:=(p_data->>'sparks')::int;
   if x is null or s is null or x not between 0 and 1000 or s not between 0 and 1000 or x+s=0 then raise exception 'Invalid reward';end if;
