@@ -1,0 +1,30 @@
+import React,{useEffect,useRef,useState} from 'react';
+import {AppState,Text,View} from 'react-native';
+import * as Crypto from 'expo-crypto';
+import {MessagesSquare,Shield,UserRound} from 'lucide-react-native';
+import {inbox,friendProfile,clanChat,clanSend} from './evolutionApi';
+import {friendlyError} from './account';
+import {progressRank} from './progression';
+import {Btn,Card,Field,styles as s} from './CommerceUI';
+import {useToast} from './Toast';
+import {gold} from './theme';
+function useActiveLoad<T>(load:()=>Promise<T>,interval=15000){
+ const [data,setData]=useState<T|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),alive=useRef(true),lock=useRef(false);
+ const reload=async()=>{if(lock.current||!alive.current||AppState.currentState!=='active')return;lock.current=true;setBusy(true);try{const next=await load();if(alive.current){setData(next);setError(false);}}catch{if(alive.current){setData(null);setError(true);}}finally{lock.current=false;if(alive.current)setBusy(false);}};
+ useEffect(()=>{alive.current=true;void reload();const timer=setInterval(()=>void reload(),interval);const sub=AppState.addEventListener('change',state=>{if(state==='active')void reload();else setData(null);});return()=>{alive.current=false;clearInterval(timer);sub.remove();};},[]);
+ return {data,error,busy,reload};
+}
+export function InboxPanel({open}:{open:(id:string,name:string)=>void}){
+ const {data,error,busy,reload}=useActiveLoad(inbox);
+ return <Card><MessagesSquare color={gold} size={26}/><Text style={s.title}>Мессенджер</Text><Text style={s.muted}>Последние диалоги между друзьями</Text><Btn label="Обновить" secondary disabled={busy} run={()=>void reload()}/>{error&&<Text style={s.muted}>Не удалось загрузить диалоги.</Text>}{data?.map(d=><View key={d.id} style={{padding:12,borderRadius:14,backgroundColor:'#171514',gap:6}}><Text style={s.title}>{d.name}{d.unread?' · '+d.unread+' новых':''}</Text><Text style={s.body} numberOfLines={2}>{d.body}</Text><Text style={s.muted}>{new Date(d.created_at).toLocaleString('ru-RU')}</Text><Btn label="Открыть диалог" run={()=>open(d.id,d.name)}/></View>)}{data?.length===0&&<Text style={s.muted}>Начните диалог с другом.</Text>}</Card>;
+}
+export function FriendProfilePanel({id,close}:{id:string;close:()=>void}){
+ const {data,error,busy,reload}=useActiveLoad(()=>friendProfile(id),60000);
+ return <Card><UserRound color={gold} size={30}/><Text style={s.title}>{data?.name??'Профиль друга'}</Text>{data&&<><Text style={s.gold}>{progressRank(data.xp).rank} · уровень {progressRank(data.xp).level}</Text><Text style={s.body}>{data.xp} XP</Text>{!!data.title&&<Text style={s.gold}>{data.title}</Text>}{!!data.clan&&<Text style={s.muted}>Клан: {data.clan}</Text>}</>}{error&&<Text style={s.muted}>Профиль недоступен.</Text>}<Btn label="Обновить" secondary disabled={busy} run={()=>void reload()}/><Btn label="Закрыть" secondary run={close}/></Card>;
+}
+export function ClanChatPanel({id,close}:{id:string;close:()=>void}){
+ const {data,error,busy,reload}=useActiveLoad(()=>clanChat(id),10000),[body,setBody]=useState(''),[sending,setSending]=useState(false);
+ const lock=useRef(false),pending=useRef<{id:string;body:string}|null>(null),toast=useToast();
+ const send=async()=>{if(lock.current||!body.trim())return;lock.current=true;setSending(true);try{const value=body.trim();if(pending.current?.body!==value)pending.current={id:Crypto.randomUUID(),body:value};await clanSend(id,pending.current.id,value);pending.current=null;setBody('');await reload();}catch(e){toast({kind:'error',title:'Не удалось отправить',body:friendlyError(e)});}finally{lock.current=false;setSending(false);}};
+ return <Card><Shield size={26} color={gold}/><Text style={s.title}>Чат клана</Text><Text style={s.muted}>Последние 100 сообщений · только для участников</Text>{error&&<Text style={s.muted}>Чат недоступен.</Text>}{data?.map(m=><View key={m.id} style={{padding:10,borderRadius:12,backgroundColor:'#171514',gap:4}}><Text style={s.gold}>{m.name}</Text><Text style={s.body}>{m.body}</Text><Text style={s.muted}>{new Date(m.created_at).toLocaleString('ru-RU')}</Text></View>)}<Field label="Сообщение" value={body} change={setBody} max={1000} multi/><Btn label="Отправить" disabled={sending||!body.trim()} run={()=>void send()}/><Btn label="Обновить" secondary disabled={busy} run={()=>void reload()}/><Btn label="Закрыть чат" secondary run={close}/></Card>;
+}

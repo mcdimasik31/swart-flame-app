@@ -5,6 +5,7 @@ import {AdminMember,studioUsersWithFlags,studioMember,studioMemberSave,friendlyE
 import {Btn,Card,Field,styles as s} from './CommerceUI';
 import {useToast} from './Toast';
 import {useDialog} from './Dialog';
+import RestrictionPanel from './RestrictionPanel';
 const avatars=[['flame','Пламя'],['shield','Щит'],['star','Звезда'],['crown','Корона'],['book','Книга'],['music','Музыка']] as const;
 export default function MemberStudio({onChange}:{onChange:()=>void}){
  const toast=useToast(),dialog=useDialog(),lock=useRef(false);
@@ -28,7 +29,7 @@ export default function MemberStudio({onChange}:{onChange:()=>void}){
  {member.can_edit?<><Text style={s.muted}>Имя закреплено при регистрации: {name}</Text>{member.can_assign_role&&<><Text style={s.muted}>Роль</Text><View style={s.row}><Btn label="Гражданин" secondary={role!=='citizen'} run={()=>setRole('citizen')}/><Btn label="A · Админ" secondary={role!=='creator'} run={()=>setRole('creator')}/></View></>}
  <Text style={s.muted}>Аватар</Text><View style={s.row}>{avatars.map(([id,label])=><Btn key={id} label={label} secondary={avatar!==id} run={()=>setAvatar(id)}/>)}</View>
  <Field label="Общее количество XP" value={xp} change={setXp} numeric max={10}/><Field label="Текущий баланс Искр" value={balance} change={setBalance} numeric max={10}/><Field label="Причина изменения (обязательно)" value={reason} change={setReason} max={500} multi/><Text style={s.muted}>Коррекция записывается в журнал. История заработанных наград сохраняется.</Text><Btn label="Сохранить изменения" disabled={busy} run={save}/></>:<Text style={s.muted}>У вас нет полномочий менять этот аккаунт.</Text>}
- <Btn label="Обновить данные" secondary disabled={busy} run={()=>void run(async()=>fill(await studioMember(member.id)))}/><Btn label="Закрыть карточку" secondary disabled={busy} run={()=>setMember(null)}/></Card>}
+ <Btn label="Обновить данные" secondary disabled={busy} run={()=>void run(async()=>fill(await studioMember(member.id)))}/><Btn label="Закрыть карточку" secondary disabled={busy} run={()=>setMember(null)}/></Card>}{member?.can_edit&&!member.is_owner&&<RestrictionPanel key={member.id} id={member.id}/>}
  {rows.map(u=><Card key={u.id}><Text style={s.title}>{u.display_name}</Text><Text style={s.muted}>{u.admin_flag==='A+'?'A+ · Супер Админ':u.admin_flag==='A'?'A · Админ':'Гражданин'} · посещений: {u.visits} · {new Date(u.created_at).toLocaleDateString('ru-RU')}</Text><Btn label="Управлять участником" disabled={busy} run={()=>void run(async()=>fill(await studioMember(u.id)))}/></Card>)}
  {!rows.length&&!busy&&<Text style={s.muted}>Участники не найдены.</Text>}</View>;
 }

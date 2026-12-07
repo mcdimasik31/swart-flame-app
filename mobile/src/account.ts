@@ -105,7 +105,7 @@ const studioPostSchema=z.object({id:z.string().uuid(),kind:z.enum(['news','promo
 export type StudioPost=z.infer<typeof studioPostSchema>;
 export async function readStudioPosts():Promise<StudioPost[]>{
  if(!accountConfigured)return [];
- try{return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at,pinned,event_at,story_until,gallery,video&order=pinned.desc,published_at.desc&limit=100'));}catch(e){if(!(e instanceof ApiError)||e.status!==400)throw e;return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));}
+ try{return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at,pinned,event_at,story_until,gallery,video&order=pinned.desc,published_at.desc&limit=100'));}catch(e){if(!(e instanceof ApiError)||e.status!==400)throw e;try{return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at,pinned,event_at,story_until&order=pinned.desc,published_at.desc&limit=100'));}catch(e2){if(!(e2 instanceof ApiError)||e2.status!==400)throw e2;return z.array(studioPostSchema).parse(await api('/rest/v1/sf_studio_posts?select=id,kind,title,body,image,published_at&order=published_at.desc&limit=100'));}}
 }
 const detailsSchema=z.object({avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),visits:z.number().int().nonnegative(),email_verified:z.boolean()});
 export type ProfileDetails=z.infer<typeof detailsSchema>;

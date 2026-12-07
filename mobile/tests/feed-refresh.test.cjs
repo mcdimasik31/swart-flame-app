@@ -5,7 +5,7 @@ test('publication refresh is independent of general content lock and rejects sta
  assert.match(app,/const refreshPosts=useCallback/);
  assert.match(app,/seq===feedSequence.current/);
  assert.match(app,/<StudioScreen profile=\{profile\} author=\{catalog.author\} onChange=\{\(\)=>\{void refreshPosts\(\)/);
- assert.match(app,/45000/);
+ assert.match(app,/30000/);
  assert.match(app,/setFeedError\(true\)/);
 });
 test('immediate and scheduled publication are explicit and independent of event timer',()=>{
