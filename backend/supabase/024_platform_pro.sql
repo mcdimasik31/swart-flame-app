@@ -116,6 +116,12 @@ values('sf-post-video','sf-post-video',true,20971520,array['video/mp4'])
 on conflict(id) do update set public=true,file_size_limit=excluded.file_size_limit,allowed_mime_types=excluded.allowed_mime_types;
 drop policy if exists sf_post_video_creator_insert on storage.objects;
 create policy sf_post_video_creator_insert on storage.objects for insert to authenticated with check(bucket_id='sf-post-video' and public.sf_is_creator() and name ~ '^[0-9a-f-]{36}\.mp4$');
+create or replace function public.sf_evo_friend(p_uid uuid,p_other uuid) returns boolean
+language sql stable security definer set search_path='' as $$
+ select p_uid<>p_other and not public.sf_restricted(p_uid,'account') and not public.sf_restricted(p_other,'account') and exists(select 1 from public.sf_friends f where f.accepted and least(f.requester,f.recipient)=least(p_uid,p_other) and greatest(f.requester,f.recipient)=greatest(p_uid,p_other))
+ and (select count(*) from public.sf_social_preferences where user_id in(p_uid,p_other) and discoverable)=2
+ and not exists(select 1 from public.sf_social_blocks b where (b.blocker=p_uid and b.target=p_other) or (b.blocker=p_other and b.target=p_uid));
+$$;
 -- Read receipts belong to the existing messages, not a second chat system.
 alter table public.sf_evo_messages add column if not exists read_at timestamptz;
 create or replace function public.sf_evo_chat_v2(p_other uuid) returns jsonb
@@ -198,5 +204,7 @@ end;$$;
 revoke all on function public.sf_restricted(uuid,text),public.sf_guard_communication(),public.sf_social_notice(),public.sf_require_verified(),public.sf_require_creator() from public,anon,authenticated;
 revoke all on function public.sf_is_creator(),public.sf_my_restriction(),public.sf_restriction_admin(uuid),public.sf_restriction_set(uuid,text,int,text),public.sf_comment_edit(uuid,text),public.sf_studio_save_post_v3(uuid,text,text,text,text,timestamptz,boolean,timestamptz,boolean,text[],text),public.sf_evo_chat_v2(uuid),public.sf_evo_inbox(),public.sf_friend_profile(uuid),public.sf_clan_chat(uuid),public.sf_clan_send(uuid,uuid,text),public.sf_pro_analytics() from public,anon,authenticated;
 grant execute on function public.sf_is_creator(),public.sf_my_restriction(),public.sf_restriction_admin(uuid),public.sf_restriction_set(uuid,text,int,text),public.sf_comment_edit(uuid,text),public.sf_studio_save_post_v3(uuid,text,text,text,text,timestamptz,boolean,timestamptz,boolean,text[],text),public.sf_evo_chat_v2(uuid),public.sf_evo_inbox(),public.sf_friend_profile(uuid),public.sf_clan_chat(uuid),public.sf_clan_send(uuid,uuid,text),public.sf_pro_analytics() to authenticated;
+revoke all on function public.sf_comments_thread(uuid) from public,anon,authenticated;
+grant execute on function public.sf_comments_thread(uuid) to anon,authenticated;
 notify pgrst,'reload schema';
 commit;

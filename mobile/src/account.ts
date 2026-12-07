@@ -21,7 +21,7 @@ let refreshJob:Promise<Session|null>|null=null;
 let epoch=0;
 async function api(path:string,options:RequestInit={},token?:string):Promise<unknown>{
  if(!accountConfigured)throw new Error('Сервис аккаунтов ещё не подключён.');
- const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),25000);
+ const ctrl=new AbortController();const timeout=setTimeout(()=>ctrl.abort(),path.startsWith('/storage/v1/object/sf-post-video/')?120000:25000);
  try{
  let response:Response;
  try{response=await (path.startsWith('/storage/v1/')?expoFetch:fetch)(base+path,{...options,signal:ctrl.signal,redirect:'error',headers:{apikey:key,'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{}),...options.headers}});}

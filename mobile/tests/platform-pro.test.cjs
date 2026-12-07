@@ -1,0 +1,4 @@
+const test=require('node:test');const assert=require('node:assert/strict');const fs=require('node:fs');const path=require('node:path');
+const sql=fs.readFileSync(path.join(__dirname,'../../backend/supabase/024_platform_pro.sql'),'utf8');
+test('media, comment edit and protected administrator operations have server checks',()=>{assert.match(sql,/cardinality\(p_gallery\)>5/);assert.match(sql,/sf_studio_save_post_v2/);assert.match(sql,/user_id=uid and state='approved'/);assert.match(sql,/p_uid=auth.uid\(\)/);assert.match(sql,/sf_studio_owner where user_id=p_uid/);});
+test('private social features check membership and friendship, and push is generic',()=>{assert.match(sql,/sf_evo_friend\(uid,p_other\)/);assert.match(sql,/m.user_id=uid and m.clan_id=p_clan/);assert.match(sql,/read_at=now\(\)/);assert.match(sql,/Откройте Swart Flame, чтобы посмотреть/);assert.doesNotMatch(sql,/notice_title,new.body/);});
