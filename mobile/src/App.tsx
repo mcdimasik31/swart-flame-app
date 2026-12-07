@@ -2,7 +2,7 @@ import React,{useEffect,useRef,useState,useCallback,useMemo} from 'react';
 import {ActivityIndicator,Alert,AppState,BackHandler,FlatList,Linking,Pressable,ScrollView,StatusBar,StyleSheet,Text,TextInput,View,Switch,Modal} from 'react-native';
 import {SafeAreaProvider,SafeAreaView} from 'react-native-safe-area-context';
 import {useFonts} from 'expo-font';
-import {Image} from 'expo-image';
+import {ZoomImage} from './ZoomImage';
 import * as SplashScreen from 'expo-splash-screen';
 import * as DocumentPicker from 'expo-document-picker';
 import {useAudioPlayer,useAudioPlayerStatus,setAudioModeAsync} from 'expo-audio';
@@ -61,7 +61,7 @@ function Action({label,onPress,secondary=false,theme,disabled=false}:{label:stri
  return <Pressable accessibilityRole="button" disabled={disabled} onPress={()=>{void Haptics.selectionAsync().catch(()=>{});onPress();}} style={({pressed})=>[styles.action,{backgroundColor:secondary?theme.surface:gold,borderColor:secondary?theme.line:gold,opacity:disabled?0.4:pressed?0.7:1}]}><Text style={{fontFamily:font.semi,fontSize:13,color:secondary?theme.text:charcoal,textAlign:'center'}}>{label}</Text></Pressable>;
 }
 function Art({url='',style}:{url?:string;style?:any}){
- return <Image source={safeHttps(url)?{uri:url}:brand} placeholder={brand} contentFit={safeHttps(url)?'cover':'contain'} transition={180} cachePolicy="memory-disk" style={[{backgroundColor:charcoal,borderRadius:12},style]}/>;
+ return <ZoomImage source={safeHttps(url)?{uri:url}:brand} placeholder={brand} contentFit={safeHttps(url)?'cover':'contain'} transition={180} cachePolicy="memory-disk" style={[{backgroundColor:charcoal,borderRadius:12},style]}/>;
 }
 function Heading({theme,title:heading,sub}:{theme:Theme;title:string;sub:string}){
  return <View style={{gap:3,marginBottom:7}}><Txt theme={theme} size={29} bold>{heading}</Txt><Txt theme={theme} muted>{sub}</Txt></View>;
