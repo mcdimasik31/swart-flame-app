@@ -10,7 +10,7 @@ module.exports = ({ config }) => ({
   android: {
     package: process.env.SF_PRODUCTION === "1" ? "com.swartflame.app" : "com.swartflame.app.debug",
     versionCode: 33,
-    ...(process.env.SF_GOOGLE_SERVICES_JSON ? {googleServicesFile:'./google-services.json'} : {}),
+    ...(process.env.SF_PRODUCTION === "1" && process.env.SF_GOOGLE_SERVICES_JSON ? {googleServicesFile:'./google-services.json'} : {}),
     adaptiveIcon: {foregroundImage:"./assets/adaptive-icon.png",backgroundColor:"#000000"},
     allowBackup: false,
     ...(process.env.SF_PRODUCTION === "1" ? {permissions:['android.permission.REQUEST_INSTALL_PACKAGES']} : {}),
@@ -23,5 +23,5 @@ module.exports = ({ config }) => ({
     ["expo-notifications",{color:"#FFC107",icon:"./assets/notification-icon.png",defaultChannel:"sf_v2_news",sounds:["./assets/notification_swart_flame.wav"]}],
     "expo-secure-store"
   ],
-  extra:{catalogUrl:process.env.SF_CATALOG_URL || "",supabaseUrl:(process.env.SF_SUPABASE_URL || "").trim(),supabaseKey:(process.env.SF_SUPABASE_PUBLISHABLE_KEY || "").trim(),eas:{projectId:process.env.SF_EXPO_PROJECT_ID || ""}}
+  extra:{catalogUrl:process.env.SF_CATALOG_URL || "",supabaseUrl:(process.env.SF_SUPABASE_URL || "").trim(),supabaseKey:(process.env.SF_SUPABASE_PUBLISHABLE_KEY || "").trim(),eas:{projectId:process.env.SF_PRODUCTION === "1" ? (process.env.SF_EXPO_PROJECT_ID || "") : ""}}
 });

@@ -23,8 +23,8 @@ jobs:
       SF_CATALOG_URL: ${{ vars.SF_CATALOG_URL }}
       SF_SUPABASE_URL: ${{ vars.SF_SUPABASE_URL }}
       SF_SUPABASE_PUBLISHABLE_KEY: ${{ vars.SF_SUPABASE_PUBLISHABLE_KEY }}
-      SF_EXPO_PROJECT_ID: ${{ vars.SF_EXPO_PROJECT_ID }}
-      SF_GOOGLE_SERVICES_JSON: ${{ secrets.SF_GOOGLE_SERVICES_JSON }}
+      SF_EXPO_PROJECT_ID: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && vars.SF_EXPO_PROJECT_ID || '' }}
+      SF_GOOGLE_SERVICES_JSON: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && secrets.SF_GOOGLE_SERVICES_JSON || '' }}
       SF_RELEASE_CERT_SHA256: ${{ vars.SF_RELEASE_CERT_SHA256 }}
       SF_PRODUCTION: ${{ github.event_name == 'workflow_dispatch' && inputs.publish_release && '1' || '0' }}
     steps:
@@ -61,7 +61,12 @@ jobs:
           python -m pip install pillow
           cp content/catalog.example.json mobile/src/catalog.local.json
           python mobile/scripts/prepare-brand.py
-          if [ -n "$SF_GOOGLE_SERVICES_JSON" ]; then printf '%s' "$SF_GOOGLE_SERVICES_JSON" > mobile/google-services.json; fi
+          node mobile/scripts/check-push-config.cjs
+          if [ "$SF_PRODUCTION" = "1" ]; then
+            printf '%s' "$SF_GOOGLE_SERVICES_JSON" > mobile/google-services.json
+          else
+            rm -f mobile/google-services.json
+          fi
       - name: Проверка Node и npm
         working-directory: mobile
         run: |
