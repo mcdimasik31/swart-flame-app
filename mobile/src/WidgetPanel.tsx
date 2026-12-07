@@ -4,6 +4,7 @@ import {Flame,Star,CalendarDays,Bell,CheckSquare,Gift,UserRound} from 'lucide-re
 import nativeWidget,{WidgetSize} from '../modules/sf-widget';
 import {Profile,progressSummary,missionsSummary,readStudioPosts,authorized} from './account';
 import {widgetDashboard} from './widgetData';
+import {progressRank} from './progression';
 import {Btn,Card,styles as s} from './CommerceUI';
 import {useToast} from './Toast';
 
@@ -19,7 +20,7 @@ export function useProgressWidget(profile:Profile|null,restoring:boolean,screen:
    const [p,m,posts,raw]=await Promise.all([progressSummary(),missionsSummary().catch(()=>null),readStudioPosts().catch(()=>[]),authorized('/rest/v1/rpc/sf_notice_unread_count',{method:'POST',body:'{}'}).catch(()=>null)]);
    if(owner.current!==uid||generation.current!==seq)return;
    const unread=typeof raw==='number'&&Number.isInteger(raw)&&raw>=0?raw:null;
-   nativeWidget.updateDashboard(uid,JSON.stringify(widgetDashboard(profile,p,m?.tasks??null,unread,posts)));
+   nativeWidget.updateDashboard(uid,JSON.stringify(widgetDashboard(profile,{balance:p.balance,...progressRank(p.xp)},m?.tasks??null,unread,posts)));
   }catch{}finally{lock.current=false;setBusy(false);}
  };
  useEffect(()=>{if(!enabled||!profile||restoring)return;void refresh();const sub=AppState.addEventListener('change',s=>{if(s==='active')void refresh();});const timer=setInterval(()=>{if(AppState.currentState==='active')void refresh();},60000);return()=>{sub.remove();clearInterval(timer);};},[profile?.id,profile?.display_name,profile?.role,profile?.admin_flag,enabled,restoring,screen]);
