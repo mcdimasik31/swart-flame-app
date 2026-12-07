@@ -6,7 +6,7 @@ import Constants from 'expo-constants';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {Bell,BookOpen,Gift,Trophy,ShoppingBag,Clock,ShieldCheck,Mail,Image as ImageIcon,Newspaper,CheckCircle2} from 'lucide-react-native';
 import {z} from 'zod';
-import {Profile,authorized,accountConfigured} from './account';
+import {Profile,authorized,accountConfigured,noticeTarget} from './account';
 import {useDialog} from './Dialog';
 import {useToast} from './Toast';
 import {noticeError,isMissingNoticeRpc} from './noticeErrors';
@@ -54,7 +54,7 @@ async function ack(data:Record<string,unknown>|undefined){
  const id=data?.notificationId;
  if(typeof id==='string'&&z.string().uuid().safeParse(id).success)await rpc('sf_ack_notice',{p_id:id});
 }
-export function useNotificationDelivery(profile:Profile|null,onOpen:()=>void){
+export function useNotificationDelivery(profile:Profile|null,onOpen:(id?:string)=>void){
  const [granted,setGranted]=useState(false),[connected,setConnected]=useState(false),[unread,setUnread]=useState(0),[revision,setRevision]=useState(0);
  const unreadSequence=useRef(0),snapshot=useRef<NoticeSnapshot|null>(null),connectedRef=useRef(false),openRef=useRef(onOpen),pollLock=useRef(false),owner=useRef(profile?.id);
  openRef.current=onOpen;owner.current=profile?.id;
@@ -99,7 +99,7 @@ export function useNotificationDelivery(profile:Profile|null,onOpen:()=>void){
  useEffect(()=>{
   if(!profile)return;
   const r=Notifications.addNotificationReceivedListener(n=>{void ack(n.request.content.data).catch(()=>{});void refreshUnread();});
-  const handle=(n:Notifications.NotificationResponse)=>{const d=n.notification.request.content.data;if(d?.notificationId||d?.localNotice){void ack(d).catch(()=>{});void refreshUnread();openRef.current();}void Notifications.clearLastNotificationResponseAsync().catch(()=>{});};
+  const handle=(n:Notifications.NotificationResponse)=>{const d=n.notification.request.content.data;if(d?.notificationId||d?.localNotice){void ack(d).catch(()=>{});void refreshUnread();openRef.current(typeof d.notificationId==='string'?d.notificationId:undefined);}void Notifications.clearLastNotificationResponseAsync().catch(()=>{});};
   const s=Notifications.addNotificationResponseReceivedListener(handle);
   void Notifications.getLastNotificationResponseAsync().then(n=>{if(n)handle(n);}).catch(()=>{});
   return()=>{r.remove();s.remove();};
@@ -111,6 +111,7 @@ type Delivery=ReturnType<typeof useNotificationDelivery>;
 export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|null;delivery:Delivery;onLogin:()=>void}){
  const dialog=useDialog(),toast=useToast();
  const generation=useRef(0),mutation=useRef(false),owner=useRef(profile?.id);owner.current=profile?.id;
+ const [muted,setMuted]=useState<string[]>([]),[categoriesReady,setCategoriesReady]=useState(false);
  const [items,setItems]=useState<Notice[]>([]),[fallback,setFallback]=useState(false),[busy,setBusy]=useState(false),[message,setMessage]=useState('');
  const refresh=async()=>{
   if(mutation.current)return;
@@ -124,11 +125,12 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
    if(seq!==generation.current||owner.current!==uid)return;
    setItems(rows);setMessage('');
    void delivery.refreshUnread();
+   try{const categories=z.array(z.string()).parse(await rpc('sf_notice_categories',{}));if(seq===generation.current&&owner.current===uid){setMuted(categories);setCategoriesReady(true);}}catch{}
    try{const b=await rpc('sf_email_preference',{});if(seq===generation.current&&owner.current===uid)setFallback(b===true);}catch{}
   }catch(e){if(seq===generation.current&&owner.current===uid)setMessage(noticeError(e,'Не удалось обновить уведомления.'));}
   finally{if(seq===generation.current&&owner.current===uid)setBusy(false);}
  };
- useEffect(()=>{setItems([]);setMessage('');return()=>{generation.current++;};},[profile?.id]);
+ useEffect(()=>{setItems([]);setMessage('');setMuted([]);setCategoriesReady(false);return()=>{generation.current++;};},[profile?.id]);
  useEffect(()=>{void refresh();},[profile?.id,delivery.revision]);
  const changeEmail=async(v:boolean)=>{
   if(busy||!profile)return;setBusy(true);
@@ -162,6 +164,7 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
   <View style={styles.row}><Bell color={gold}/><Text style={styles.flexText}>Push-уведомления: {delivery.granted?'разрешены':'отключены'}</Text></View>
   <Text style={styles.muted}>{delivery.connected?'Устройство подключено':pushConfigured?'Доставка ещё не подключена':'Push-сервис пока не настроен'}</Text>
   <Pressable style={styles.button} onPress={()=>void allow()}><Text style={styles.buttonText}>Управление разрешением</Text></Pressable><Pressable style={styles.button} onPress={()=>void (async()=>{try{if(!await askNotifications()){setMessage('Разрешите уведомления в Android.');return;}await Notifications.scheduleNotificationAsync({content:{title:'Swart Flame',body:'Проверка фирменного звука',sound:soundFile},trigger:{channelId:channelId('news')}});await delivery.sync();}catch{setMessage('Не удалось проверить звук.');}})()}><Text style={styles.buttonText}>Проверить звук</Text></Pressable><Text style={styles.muted}>Громкость, звук и вибрацию регулирует Android. При выключенной удалённой доставке новые уведомления проверяются каждые 12 секунд только в открытом приложении.</Text>
+  {profile&&categoriesReady&&<View style={{gap:7}}><Text style={styles.gold}>Категории рассылок</Text>{Object.entries(kinds).filter(([id])=>id!=='account').map(([id,k])=><View key={id} style={styles.row}><Text style={styles.flexText}>{k.label}</Text><Switch disabled={busy} value={!muted.includes(id)} onValueChange={v=>{if(busy)return;const uid=profile.id;setBusy(true);void rpc('sf_notice_set_category',{p_kind:id,p_enabled:v}).then(()=>{if(owner.current===uid)setMuted(a=>v?a.filter(x=>x!==id):[...a,id]);}).catch(()=>setMessage('Не удалось сохранить категорию.')).finally(()=>setBusy(false));}}/></View>)}</View>}
   <View style={styles.row}><Mail color={gold}/><Text style={styles.flexText}>Резервная доставка на почту</Text><Switch disabled={busy} value={fallback} onValueChange={v=>{if(!profile){onLogin();return;}void changeEmail(v);}} trackColor={{true:'#79600B'}} thumbColor={fallback?gold:'#BDBDBD'}/></View>
   <Text style={styles.muted}>С вашего согласия отправим письмо при ошибке push или отсутствии подтверждения в течение 30 минут. Иногда письмо может прийти вместе с push.</Text>
  </View>
@@ -169,7 +172,7 @@ export function NotificationCenter({profile,delivery,onLogin}:{profile:Profile|n
  {profile&&items.length>0&&<View style={{flexDirection:'row',flexWrap:'wrap',gap:10}}><Pressable disabled={busy} onPress={()=>void updateAll(false)} style={{padding:12,borderRadius:12,backgroundColor:'#383838'}}><Text style={styles.gold}>Прочитать все</Text></Pressable><Pressable disabled={busy} onPress={()=>dialog('Очистить уведомления?','Все текущие уведомления будут скрыты только в вашем аккаунте. Ожидающая доставка этих уведомлений будет остановлена.',[{text:'Отмена',style:'cancel'},{text:'Очистить',style:'destructive',onPress:()=>void updateAll(true)}])} style={{padding:12,borderRadius:12,backgroundColor:'#383838'}}><Text style={styles.gold}>Очистить</Text></Pressable></View>}
  {!!message&&<Text style={styles.muted}>{message}</Text>}
  {items.length===0&&!busy&&<Text style={styles.muted}>Уведомлений нет.</Text>}
- {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{dialog(n.title,n.body);void rpc('sf_read_notice',{p_id:n.id}).then(()=>{setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));void delivery.refreshUnread();}).catch(()=>{});}}>
+ {items.map(n=>{const Icon=kinds[n.kind as Kind].icon;return <Pressable key={n.id} style={styles.card} onPress={()=>{void noticeTarget(n.id).then(p=>dialog(p?.title??n.title,p?.body??n.body)).catch(()=>dialog(n.title,n.body));void rpc('sf_read_notice',{p_id:n.id}).then(()=>{setItems(a=>a.map(x=>x.id===n.id?{...x,read_at:new Date().toISOString()}:x));void delivery.refreshUnread();}).catch(()=>{});}}>
  <View style={styles.row}><Icon color={gold} size={24}/><Text style={[styles.flexText,{fontFamily:font.bold}]}>{n.title}</Text>{n.read_at?<CheckCircle2 color="#A1A1A1" size={17}/>:<Text style={styles.gold}>НОВОЕ</Text>}</View>
  <Text style={styles.muted}>{kinds[n.kind as Kind].label} · {new Date(n.created_at).toLocaleString('ru-RU')}</Text><Text style={styles.body}>{n.body}</Text>
  </Pressable>;})}

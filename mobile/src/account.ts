@@ -312,3 +312,21 @@ export async function musicLibrary(){return musicLibrarySchema.parse(await publi
 export async function musicAdmin(){return z.object({albums:z.array(albumSchema.extend({published:z.boolean()})),details:z.array(trackDetailsSchema)}).parse(await studioRpc('sf_music_admin'));}
 export async function albumSave(id:string|null,title:string,description:string,cover:string,published:boolean){await studioRpc('sf_album_save',{p_id:id,p_title:title,p_description:description,p_cover:cover,p_published:published});}
 export async function trackDetailsSave(track:string,album:string|null,no:number,lyrics:string){await studioRpc('sf_music_details_save',{p_track:track,p_album:album,p_no:no,p_lyrics:lyrics});}
+
+export async function uploadPostImage(name:string,mime:string,bytes:ArrayBuffer){
+ if(!/^[0-9a-f-]{36}\.(jpg|png|webp)$/.test(name)||!['image/jpeg','image/png','image/webp'].includes(mime)||bytes.byteLength<1||bytes.byteLength>6*1024*1024)throw new Error('Недопустимое изображение');
+ await authorized('/storage/v1/object/sf-post-images/'+encodeURIComponent(name),{method:'POST',headers:{'Content-Type':mime,'x-upsert':'false'},body:bytes});
+ return base+'/storage/v1/object/public/sf-post-images/'+encodeURIComponent(name);
+}
+const adminMemberSchema=z.object({id:z.string().uuid(),display_name:z.string(),role:z.enum(['citizen','creator']),avatar:z.enum(['flame','shield','star','crown','book','music']),created_at:z.string(),verified:z.boolean(),xp:z.number().int(),balance:z.number().int(),is_owner:z.boolean(),can_edit:z.boolean(),can_assign_role:z.boolean()});
+export type AdminMember=z.infer<typeof adminMemberSchema>;
+export async function studioMember(id:string){return adminMemberSchema.parse(await studioRpc('sf_studio_member',{p_id:id}));}
+export async function studioMemberSave(previous:AdminMember,next:{display_name:string;role:AdminMember['role'];avatar:AdminMember['avatar'];xp:number;balance:number},reason:string,request:string){
+ return adminMemberSchema.parse(await studioRpc('sf_studio_member_save',{p_id:previous.id,p_name:next.display_name,p_role:next.role,p_avatar:next.avatar,p_xp:next.xp,p_balance:next.balance,p_expected_xp:previous.xp,p_expected_balance:previous.balance,p_reason:reason,p_request:request}));
+}
+export async function notifyV3(audience:'self'|'all'|'user',kind:string,title:string,body:string,target:string|null,request:string,schedule:string|null,post:string|null){
+ return z.object({recipients:z.number().int().nonnegative(),retry_after:z.number().int().positive().optional(),duplicate:z.boolean().optional(),scheduled:z.boolean().optional()}).parse(await studioRpc('sf_studio_notify_v3',{p_audience:audience,p_kind:kind,p_title:title,p_body:body,p_target:target,p_request:request,p_schedule:schedule,p_post:post}));
+}
+export async function campaignHistory(){return z.array(z.object({id:z.string().uuid(),title:z.string(),audience:z.string(),kind:z.string(),created_at:z.string(),scheduled_for:z.string(),state:z.enum(['pending','queued','cancelled']),recipients:z.number(),waiting:z.number(),accepted:z.number(),provider_accepted:z.number(),failed:z.number(),read:z.number(),emailed:z.number()})).parse(await studioRpc('sf_studio_campaign_history'));}
+export async function cancelCampaign(id:string){await studioRpc('sf_studio_cancel_campaign',{p_id:id});}
+export async function noticeTarget(id:string){return z.object({id:z.string().uuid(),title:z.string(),body:z.string(),image:z.string()}).nullable().parse(await studioRpc('sf_notice_target',{p_id:id}));}

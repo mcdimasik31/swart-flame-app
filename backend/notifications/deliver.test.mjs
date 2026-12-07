@@ -12,3 +12,6 @@ test('recent attempt waits and push is generic',()=>{assert.equal(shouldEmail({.
 test('already sent email never repeats',()=>assert.equal(shouldEmail({...n,push_state:'failed',email_sent_at:'2026-12-05T11:50:00Z'},now),false));
 
 test('new sound channel only for compatible devices',()=>{assert.equal(pushPayload(n).channelId,'news');assert.equal(pushPayload({...n,sound_version:2}).channelId,'sf_v2_news');});
+
+test('public post push has bounded title, image and high priority',()=>{const p=pushPayload({...n,public_post_title:'Новости',public_post_body:'Обновление',public_post_image:'https://example.com/photo.png'});assert.equal(p.title,'Новости');assert.equal(p.body,'Обновление');assert.equal(p.priority,'high');assert.deepEqual(p.richContent,{image:'https://example.com/photo.png'});});
+test('private content and non-HTTPS images never leak into push',()=>{assert.equal(pushPayload({...n,title:'private',public_post_image:'https://example.com/a.png'}).richContent,undefined);assert.equal(pushPayload({...n,public_post_title:'Public',public_post_image:'http://example.com/a.png'}).richContent,undefined);});

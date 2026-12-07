@@ -33,7 +33,7 @@ import {ToastProvider,useToast} from './Toast';
 import {DialogProvider,useDialog} from './Dialog';
 import {UpdatePanel,useUpdateCheck} from './UpdatePanel';
 import {WidgetPanel,useProgressWidget} from './WidgetPanel';
-import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth,readStudioPosts,StudioPost,readStudioCatalog,StudioItem,FeedMetric,feedMetrics,interactPost,readPublicCache,savePublicCache,musicLibrary,MusicLibrary} from './account';
+import {Profile,MaxPost,accountConfigured,restoreProfile,readMaxPosts,quoteProduct,friendlyError,readBannerImages,recordVisit,VisitMonth,readStudioPosts,StudioPost,readStudioCatalog,StudioItem,FeedMetric,feedMetrics,interactPost,readPublicCache,savePublicCache,musicLibrary,MusicLibrary,noticeTarget} from './account';
 import {useReducedMotion} from 'react-native-reanimated';
 import {font,gold,charcoal,darkTheme,Theme,design} from './theme';
 import SideDrawer,{Section} from './SideDrawer';
@@ -97,7 +97,7 @@ function Shell(){
  const [profile,setProfile]=useState<Profile|null>(null),[restoring,setRestoring]=useState(accountConfigured);
  const widget=useProgressWidget(profile,restoring,selected);
  const [maxPosts,setMaxPosts]=useState<MaxPost[]>([]),[studioPosts,setStudioPosts]=useState<StudioPost[]>([]);
- const delivery=useNotificationDelivery(profile,()=>{setDrawerOpen(false);setSelected('notifications');});
+ const delivery=useNotificationDelivery(profile,id=>{setDrawerOpen(false);setSelected('notifications');if(id)void noticeTarget(id).then(p=>{if(p){setSelected('home');dialog(p.title,p.body);}}).catch(()=>{});});
  useEffect(()=>{if(selected==='notifications'||selected==='studio')void delivery.refreshUnread();},[selected,delivery.refreshUnread]);
  const [metrics,setMetrics]=useState<Record<string,FeedMetric>>({});const metricLock=useRef(new Set<string>());
  useEffect(()=>{let active=true;setMetrics({});const load=()=>void feedMetrics(!!profile).then(rows=>{if(active)setMetrics(Object.fromEntries(rows.map(r=>[r.post_id,r])));}).catch(()=>{});if(accountConfigured)load();return()=>{active=false;};},[profile?.id,studioPosts]);
