@@ -9,15 +9,16 @@ import {Btn,Card,Field,styles as s} from './CommerceUI';
 import {useToast} from './Toast';
 import {useDialog} from './Dialog';
 import {gold} from './theme';
+import {useLiveUpdates} from './liveUpdates';
 function useActiveLoad<T>(load:()=>Promise<T>,interval=15000){
  const [data,setData]=useState<T|null>(null),[error,setError]=useState(false),[busy,setBusy]=useState(false),alive=useRef(true),lock=useRef(false);
  const reload=async()=>{if(lock.current||!alive.current||AppState.currentState!=='active')return;lock.current=true;setBusy(true);try{const next=await load();if(alive.current){setData(next);setError(false);}}catch{if(alive.current){setData(null);setError(true);}}finally{lock.current=false;if(alive.current)setBusy(false);}};
  useEffect(()=>{alive.current=true;void reload();const timer=setInterval(()=>void reload(),interval);const sub=AppState.addEventListener('change',state=>{if(state==='active')void reload();else setData(null);});return()=>{alive.current=false;clearInterval(timer);sub.remove();};},[]);
  return {data,error,busy,reload};
 }
-export function InboxPanel({open}:{open:(id:string,name:string)=>void}){
- const {data,error,busy,reload}=useActiveLoad(inbox);
- return <Card><MessagesSquare color={gold} size={26}/><Text style={s.title}>Мессенджер</Text><Text style={s.muted}>Последние диалоги между друзьями</Text><Btn label="Обновить" secondary disabled={busy} run={()=>void reload()}/>{error&&<Text style={s.muted}>Не удалось загрузить диалоги.</Text>}{data?.map(d=><View key={d.id} style={{padding:12,borderRadius:14,backgroundColor:'#171514',gap:6}}><Text style={s.title}>{d.name}{d.unread?' · '+d.unread+' новых':''}</Text><Text style={s.body} numberOfLines={2}>{d.body}</Text><Text style={s.muted}>{new Date(d.created_at).toLocaleString('ru-RU')}</Text><Btn label="Открыть диалог" run={()=>open(d.id,d.name)}/></View>)}{data?.length===0&&<Text style={s.muted}>Начните диалог с другом.</Text>}</Card>;
+export function InboxPanel({open,uid}:{open:(id:string,name:string)=>void;uid:string}){
+ const {data,error,busy,reload}=useActiveLoad(inbox);const connected=useLiveUpdates(uid,true,()=>void reload());
+ return <Card><MessagesSquare color={gold} size={26}/><Text style={s.title}>Мессенджер</Text><Text style={s.muted}>{connected?'Realtime подключён':'Резервное обновление'} · последние диалоги между друзьями</Text><Btn label="Обновить" secondary disabled={busy} run={()=>void reload()}/>{error&&<Text style={s.muted}>Не удалось загрузить диалоги.</Text>}{data?.map(d=><View key={d.id} style={{padding:12,borderRadius:14,backgroundColor:'#171514',gap:6}}><Text style={s.title}>{d.name}{d.unread?' · '+d.unread+' новых':''}</Text><Text style={s.body} numberOfLines={2}>{d.body}</Text><Text style={s.muted}>{new Date(d.created_at).toLocaleString('ru-RU')}</Text><Btn label="Открыть диалог" run={()=>open(d.id,d.name)}/></View>)}{data?.length===0&&<Text style={s.muted}>Начните диалог с другом.</Text>}</Card>;
 }
 export function FriendProfilePanel({id,close}:{id:string;close:()=>void}){
  const {data,error,busy,reload}=useActiveLoad(()=>friendProfile(id),60000);

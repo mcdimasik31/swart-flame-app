@@ -1,6 +1,6 @@
-export type AdminTab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics'|'comments'|'virtualRewards'|'seasons'|'lore'|'polls'|'music'|'evolution'|'hidden'|'author';
+export type AdminTab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics'|'comments'|'virtualRewards'|'seasons'|'lore'|'polls'|'music'|'evolution'|'hidden'|'author'|'runtime';
 export type CatalogSection='books'|'tracks'|'merch'|'treasure'|'tournament'|'game'|'events';
-export type AdminAction={label:string;tab:AdminTab;section?:CatalogSection;kind?:'news'|'event'};
+export type AdminAction={label:string;tab:AdminTab;section?:CatalogSection;kind?:'news'|'event';story?:boolean};
 const actions:Record<string,AdminAction[]>={
  home:[{label:'Публикация',tab:'posts',kind:'news'},{label:'Баннер',tab:'banners'},{label:'Опрос',tab:'polls'},{label:'Скрытые записи',tab:'hidden'}],
  books:[{label:'Книга',tab:'catalog',section:'books'},{label:'Глава',tab:'chapters'},{label:'Отзывы',tab:'reviews'}],
@@ -15,7 +15,7 @@ const actions:Record<string,AdminAction[]>={
  creator:[{label:'Биография и фото',tab:'author'},{label:'Публикация автора',tab:'posts'}], contacts:[{label:'Контакты',tab:'author'},{label:'Поддержка',tab:'support'}],
  events:[{label:'Событие',tab:'posts',kind:'event'},{label:'Материал события',tab:'catalog',section:'events'}],
  notifications:[{label:'Рассылка',tab:'notify'}], bonuses:[{label:'Награда месяца',tab:'reward'},{label:'Сезон',tab:'seasons'}],
- account:[{label:'Участники',tab:'users'}],settings:[{label:'Аналитика',tab:'analytics'},{label:'Журнал',tab:'audit'}],
+ account:[{label:'Участники',tab:'users'}],settings:[{label:'Диагностика и технические работы',tab:'runtime'},{label:'Аналитика',tab:'analytics'},{label:'Журнал',tab:'audit'}],
  search:[{label:'Каталог',tab:'catalog'},{label:'Публикация',tab:'posts'}],saved:[{label:'Публикация',tab:'posts'}],
  player:[{label:'Композиция',tab:'catalog',section:'tracks'},{label:'Альбом',tab:'music'}]
 };
