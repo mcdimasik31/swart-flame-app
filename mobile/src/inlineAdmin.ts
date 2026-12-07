@@ -1,4 +1,4 @@
-export type AdminTab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics'|'comments'|'virtualRewards'|'seasons'|'lore'|'polls'|'music'|'evolution'|'hidden';
+export type AdminTab='posts'|'banners'|'reward'|'notify'|'catalog'|'users'|'audit'|'chapters'|'reviews'|'stock'|'promos'|'orders'|'quest'|'tournaments'|'support'|'analytics'|'comments'|'virtualRewards'|'seasons'|'lore'|'polls'|'music'|'evolution'|'hidden'|'author';
 export type CatalogSection='books'|'tracks'|'merch'|'treasure'|'tournament'|'game'|'events';
 export type AdminAction={label:string;tab:AdminTab;section?:CatalogSection;kind?:'news'|'event'};
 const actions:Record<string,AdminAction[]>={
@@ -12,7 +12,7 @@ const actions:Record<string,AdminAction[]>={
  music:[{label:'Композиция',tab:'catalog',section:'tracks'},{label:'Альбом / трек',tab:'music'}],
  social:[{label:'Участники',tab:'users'},{label:'Комментарии',tab:'comments'},{label:'Жалобы',tab:'evolution'}],
  lore:[{label:'Материал энциклопедии',tab:'lore'}],
- creator:[{label:'Публикация автора',tab:'posts'}], contacts:[{label:'Поддержка',tab:'support'}],
+ creator:[{label:'Биография и фото',tab:'author'},{label:'Публикация автора',tab:'posts'}], contacts:[{label:'Контакты',tab:'author'},{label:'Поддержка',tab:'support'}],
  events:[{label:'Событие',tab:'posts',kind:'event'},{label:'Материал события',tab:'catalog',section:'events'}],
  notifications:[{label:'Рассылка',tab:'notify'}], bonuses:[{label:'Награда месяца',tab:'reward'},{label:'Сезон',tab:'seasons'}],
  account:[{label:'Участники',tab:'users'}],settings:[{label:'Аналитика',tab:'analytics'},{label:'Журнал',tab:'audit'}],

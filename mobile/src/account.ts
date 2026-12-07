@@ -147,7 +147,7 @@ export async function recoverPassword(email:string,code:string,password:string){
  try{await api('/auth/v1/user',{method:'PUT',body:JSON.stringify({password})},temporary.access_token);}
  finally{await api('/auth/v1/logout?scope=local',{method:'POST'},temporary.access_token).catch(()=>{});}
 }
-const publicCache=z.object({posts:z.array(studioPostSchema).max(100).optional(),max:z.array(postSchema).max(50).optional(),catalog:z.array(studioCatalogSchema).max(1000).optional(),banners:z.array(z.object({id:z.string(),name:z.string(),url:z.string().refine(safeHttps)})).max(50).optional()});
+const publicCache=z.object({hidden:z.array(z.string().max(300)).max(10000).optional(),posts:z.array(studioPostSchema).max(100).optional(),max:z.array(postSchema).max(50).optional(),catalog:z.array(studioCatalogSchema).max(1000).optional(),banners:z.array(z.object({id:z.string(),name:z.string(),url:z.string().refine(safeHttps)})).max(50).optional()});
 export type PublicCache=z.infer<typeof publicCache>;
 const publicCacheKey='sf.public.v2:'+base;
 export async function readPublicCache():Promise<PublicCache>{
@@ -340,3 +340,8 @@ export async function refreshOwnProfile(){return getProfile();}
 export async function commentDeleteAdmin(id:string){await studioRpc('sf_comment_delete_admin',{p_id:id});}
 export async function hiddenFeedList(){if(!accountConfigured)return [];return z.array(z.string()).parse(await api('/rest/v1/rpc/sf_hidden_feed_list',{method:'POST',body:'{}'}));}
 export async function hiddenFeedSet(id:string,hidden:boolean){await studioRpc('sf_hidden_feed_set',{p_id:id,p_hidden:hidden});}
+
+const authorOverrideSchema=z.object({name:z.string(),bioRu:z.string(),photo:z.string(),links:z.array(z.object({label:z.string(),url:z.string().refine(safeHttps)}))});
+export type AuthorOverride=z.infer<typeof authorOverrideSchema>;
+export async function authorOverride(){if(!accountConfigured)return null;return authorOverrideSchema.nullable().parse(await api('/rest/v1/rpc/sf_author_get',{method:'POST',body:'{}'}));}
+export async function authorSave(a:AuthorOverride){await studioRpc('sf_author_save',{p_name:a.name,p_bio:a.bioRu,p_photo:a.photo,p_links:a.links});}

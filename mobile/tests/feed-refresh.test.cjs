@@ -4,7 +4,7 @@ const studio=fs.readFileSync(path.join(__dirname,'../src/StudioScreen.tsx'),'utf
 test('publication refresh is independent of general content lock and rejects stale results',()=>{
  assert.match(app,/const refreshPosts=useCallback/);
  assert.match(app,/seq===feedSequence.current/);
- assert.match(app,/<StudioScreen profile=\{profile\} onChange=\{\(\)=>\{void refreshPosts\(\)/);
+ assert.match(app,/<StudioScreen profile=\{profile\} author=\{catalog.author\} onChange=\{\(\)=>\{void refreshPosts\(\)/);
  assert.match(app,/45000/);
  assert.match(app,/setFeedError\(true\)/);
 });

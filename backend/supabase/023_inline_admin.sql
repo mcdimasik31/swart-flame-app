@@ -58,5 +58,30 @@ end;$$;
 revoke all on function public.sf_name_immutable(),public.sf_profile_rename(text),public.sf_comment_delete_admin(uuid),public.sf_hidden_feed_list(),public.sf_hidden_feed_set(text,boolean) from public,anon,authenticated;
 grant execute on function public.sf_comment_delete_admin(uuid),public.sf_hidden_feed_set(text,boolean) to authenticated;
 grant execute on function public.sf_hidden_feed_list() to anon,authenticated;
+create table if not exists public.sf_author_override(
+ singleton boolean primary key default true check(singleton), name text not null check(char_length(btrim(name)) between 1 and 120),
+ bio text not null check(char_length(bio)<=10000), photo text not null check(char_length(photo)<=2000 and (photo='' or photo like 'https://%')),
+ links jsonb not null check(jsonb_typeof(links)='array' and jsonb_array_length(links)<=30)
+);
+alter table public.sf_author_override enable row level security;
+revoke all on public.sf_author_override from public,anon,authenticated;
+grant all on public.sf_author_override to service_role;
+create or replace function public.sf_author_get() returns jsonb
+language sql stable security definer set search_path='' as $
+ select jsonb_build_object('name',name,'bioRu',bio,'photo',photo,'links',links) from public.sf_author_override where singleton;
+$;
+create or replace function public.sf_author_save(p_name text,p_bio text,p_photo text,p_links jsonb) returns void
+language plpgsql security definer set search_path='' as $
+begin
+ perform public.sf_require_creator();
+ if p_links is null or jsonb_typeof(p_links)<>'array' then raise exception 'Invalid links';end if;
+ if jsonb_array_length(p_links)>30 or exists(select 1 from jsonb_array_elements(p_links) x where coalesce(jsonb_typeof(x->'label'),'')<>'string' or coalesce(jsonb_typeof(x->'url'),'')<>'string' or char_length(btrim(x->>'label')) not between 1 and 120 or char_length(x->>'url')>2000 or x->>'url' not like 'https://%') then raise exception 'Invalid links';end if;
+ insert into public.sf_author_override(singleton,name,bio,photo,links) values(true,btrim(p_name),p_bio,p_photo,p_links)
+ on conflict(singleton) do update set name=excluded.name,bio=excluded.bio,photo=excluded.photo,links=excluded.links;
+ insert into public.sf_studio_audit(actor,action,target) values(auth.uid(),'sf_author_override:UPDATE','author');
+end;$;
+revoke all on function public.sf_author_get(),public.sf_author_save(text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.sf_author_get() to anon,authenticated;
+grant execute on function public.sf_author_save(text,text,text,jsonb) to authenticated;
 notify pgrst,'reload schema';
 commit;
