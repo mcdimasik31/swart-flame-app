@@ -123,7 +123,7 @@ end;$$;
 drop trigger if exists sf_chat_media_expiry_guard on public.sf_evo_messages;
 create trigger sf_chat_media_expiry_guard before insert on public.sf_evo_messages for each row execute function public.sf_chat_media_expiry_guard();
 create or replace function public.sf_chat_cleanup_claim() returns jsonb
-language plpgsql security definer set search_path='' as $
+language plpgsql security definer set search_path='' as $$
 declare result jsonb;
 begin
  perform pg_advisory_xact_lock(74005107);
