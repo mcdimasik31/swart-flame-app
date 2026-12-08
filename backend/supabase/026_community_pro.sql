@@ -116,7 +116,7 @@ alter table public.sf_chat_media add column if not exists cleanup_pending boolea
 create or replace function public.sf_chat_media_expiry_guard() returns trigger
 language plpgsql security definer set search_path='' as $$
 begin
- if exists(select 1 from public.sf_chat_media a where a.id=new.id and a.sender=new.sender and (a.cleanup_pending or a.created_at<now()-interval '1 day')) then
+ if exists(select 1 from public.sf_chat_media a where a.id=new.id and (a.sender<>new.sender or a.recipient<>new.recipient or a.cleanup_pending or a.created_at<now()-interval '1 day')) then
  raise exception 'Attachment reservation expired' using errcode='42501';end if;
  return new;
 end;$$;
