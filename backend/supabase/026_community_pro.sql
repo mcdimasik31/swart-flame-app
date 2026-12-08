@@ -123,12 +123,14 @@ end;$$;
 drop trigger if exists sf_chat_media_expiry_guard on public.sf_evo_messages;
 create trigger sf_chat_media_expiry_guard before insert on public.sf_evo_messages for each row execute function public.sf_chat_media_expiry_guard();
 create or replace function public.sf_chat_cleanup_claim() returns jsonb
-language plpgsql security definer set search_path='' as $$
+language plpgsql security definer set search_path='' as $
+declare result jsonb;
 begin
  perform pg_advisory_xact_lock(74005107);
- return (with candidates as (select id from public.sf_chat_media a where a.created_at<now()-interval '1 day' and not exists(select 1 from public.sf_evo_messages m where m.id=a.id) order by a.created_at limit 50),
+ with candidates as (select id from public.sf_chat_media a where a.created_at<now()-interval '1 day' and not exists(select 1 from public.sf_evo_messages m where m.id=a.id) order by a.created_at limit 50),
  claimed as (update public.sf_chat_media a set cleanup_pending=true from candidates c where a.id=c.id returning a.id,a.path)
- select coalesce(jsonb_agg(to_jsonb(claimed)),'[]'::jsonb) from claimed);
+ select coalesce(jsonb_agg(to_jsonb(claimed)),'[]'::jsonb) into result from claimed;
+ return result;
 end;$$;
 create or replace function public.sf_chat_cleanup_finish(p_id uuid) returns boolean
 language plpgsql security definer set search_path='' as $$
