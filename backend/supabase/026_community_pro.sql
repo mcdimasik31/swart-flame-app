@@ -97,5 +97,47 @@ begin
 end;$$;
 revoke all on function public.sf_chat_send_v4(uuid,uuid,text,uuid,boolean),public.sf_chat_reaction(uuid,text),public.sf_chat_v4(uuid),public.sf_presence_get(),public.sf_presence_set(boolean),public.sf_chat_heartbeat(uuid,boolean),public.sf_chat_presence(uuid) from public,anon,authenticated;
 grant execute on function public.sf_chat_send_v4(uuid,uuid,text,uuid,boolean),public.sf_chat_reaction(uuid,text),public.sf_chat_v4(uuid),public.sf_presence_get(),public.sf_presence_set(boolean),public.sf_chat_heartbeat(uuid,boolean),public.sf_chat_presence(uuid) to authenticated;
+-- Opt-in Auth Hook: rejects issuance and refresh of tokens for actively restricted accounts.
+-- Configure in Authentication > Hooks only after testing; do not overwrite another hook.
+create or replace function public.sf_auth_access_hook(event jsonb) returns jsonb
+language plpgsql stable set search_path='' as $$
+begin
+ if event->>'user_id' is null or jsonb_typeof(event->'claims') is distinct from 'object' then
+ return jsonb_build_object('error',jsonb_build_object('http_code',400,'message','Invalid auth event'));end if;
+ if public.sf_restricted((event->>'user_id')::uuid,'account') then
+ return jsonb_build_object('error',jsonb_build_object('http_code',403,'message','Account restricted'));end if;
+ return event;
+end;$$;
+revoke all on function public.sf_auth_access_hook(jsonb) from public,anon,authenticated;
+grant usage on schema public to supabase_auth_admin;
+grant execute on function public.sf_auth_access_hook(jsonb),public.sf_restricted(uuid,text) to supabase_auth_admin;
+-- Never clean up sent or reported media. Reserve the unused object before deleting via Storage API.
+alter table public.sf_chat_media add column if not exists cleanup_pending boolean not null default false;
+create or replace function public.sf_chat_media_expiry_guard() returns trigger
+language plpgsql security definer set search_path='' as $$
+begin
+ if exists(select 1 from public.sf_chat_media a where a.id=new.id and a.sender=new.sender and (a.cleanup_pending or a.created_at<now()-interval '1 day')) then
+ raise exception 'Attachment reservation expired' using errcode='42501';end if;
+ return new;
+end;$$;
+drop trigger if exists sf_chat_media_expiry_guard on public.sf_evo_messages;
+create trigger sf_chat_media_expiry_guard before insert on public.sf_evo_messages for each row execute function public.sf_chat_media_expiry_guard();
+create or replace function public.sf_chat_cleanup_claim() returns jsonb
+language plpgsql security definer set search_path='' as $$
+begin
+ perform pg_advisory_xact_lock(74005107);
+ return (with candidates as (select id from public.sf_chat_media a where a.created_at<now()-interval '1 day' and not exists(select 1 from public.sf_evo_messages m where m.id=a.id) order by a.created_at limit 50),
+ claimed as (update public.sf_chat_media a set cleanup_pending=true from candidates c where a.id=c.id returning a.id,a.path)
+ select coalesce(jsonb_agg(to_jsonb(claimed)),'[]'::jsonb) from claimed);
+end;$$;
+create or replace function public.sf_chat_cleanup_finish(p_id uuid) returns boolean
+language plpgsql security definer set search_path='' as $$
+begin
+ perform pg_advisory_xact_lock(74005107);
+ delete from public.sf_chat_media a where a.id=p_id and a.cleanup_pending and not exists(select 1 from public.sf_evo_messages m where m.id=a.id) and not exists(select 1 from storage.objects o where o.bucket_id='sf-chat-private' and o.name=a.path);
+ return found;
+end;$$;
+revoke all on function public.sf_chat_media_expiry_guard(),public.sf_chat_cleanup_claim(),public.sf_chat_cleanup_finish(uuid) from public,anon,authenticated;
+grant execute on function public.sf_chat_cleanup_claim(),public.sf_chat_cleanup_finish(uuid) to service_role;
 notify pgrst,'reload schema';
 commit;

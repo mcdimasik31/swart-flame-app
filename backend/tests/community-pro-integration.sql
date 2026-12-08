@@ -32,3 +32,29 @@ do $$begin
  begin perform public.sf_chat_presence('00000000-0000-0000-0000-000000000002');raise exception 'Foreign presence visible';exception when insufficient_privilege then null;end;
 end;$$;
 reset role;
+
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.sf_restriction_set('00000000-0000-0000-0000-000000000002','account',0,'Test auth');
+reset role;
+set role supabase_auth_admin;
+do $$begin
+ if public.sf_auth_access_hook('{"user_id":"00000000-0000-0000-0000-000000000002","claims":{}}')->'error' is null then raise exception 'Restricted token accepted';end if;
+ if public.sf_auth_access_hook('{"user_id":"00000000-0000-0000-0000-000000000001","claims":{"test":"unchanged"}}')->'claims'->>'test'<>'unchanged' then raise exception 'Owner claims altered';end if;
+end;$$;
+reset role;
+set role authenticated;
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000001',false);
+select public.sf_restriction_set('00000000-0000-0000-0000-000000000002','clear',0,'Clear auth');
+select set_config('request.jwt.claim.sub','00000000-0000-0000-0000-000000000002',false);
+do $$begin
+ begin perform public.sf_chat_cleanup_claim();raise exception 'Citizen can clean files';exception when insufficient_privilege then null;end;
+end;$$;
+reset role;
+insert into public.sf_chat_media(id,sender,recipient,path,kind,mime,bytes,created_at) values('70000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000003','00000000-0000-0000-0000-000000000002/70000000-0000-0000-0000-000000000003.jpg','image','image/jpeg',100,now()-interval '2 days');
+set role service_role;
+do $$begin
+ if not exists(select 1 from jsonb_array_elements(public.sf_chat_cleanup_claim()) x where x->>'id'='70000000-0000-0000-0000-000000000003') then raise exception 'Cleanup candidate missing';end if;
+ if not public.sf_chat_cleanup_finish('70000000-0000-0000-0000-000000000003') then raise exception 'Cleanup metadata retained';end if;
+end;$$;
+reset role;

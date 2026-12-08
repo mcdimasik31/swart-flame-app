@@ -1,0 +1,26 @@
+name: Хранилище — очистка неотправленных вложений
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '35 3 * * *'
+permissions:
+  contents: read
+concurrency:
+  group: swart-flame-media-cleanup
+  cancel-in-progress: false
+jobs:
+  cleanup:
+    if: vars.SF_NOTIFICATIONS_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      SF_SUPABASE_URL: ${{ vars.SF_SUPABASE_URL }}
+      SF_SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SF_SUPABASE_SERVICE_ROLE_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.22.0'
+      - run: node backend/notifications/cleanup-media.mjs

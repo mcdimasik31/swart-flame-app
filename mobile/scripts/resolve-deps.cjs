@@ -15,6 +15,7 @@ const names=[
   "expo-notifications",
   "expo-haptics",
   "expo-image",
+  "expo-image-manipulator",
   "expo-splash-screen",
   "expo-build-properties",
   "expo-system-ui",
