@@ -359,7 +359,7 @@ export type Restriction=z.infer<typeof restrictionSchema>;
 export async function myRestriction(){return restrictionSchema.parse(await studioRpc('sf_my_restriction'));}
 export async function restrictionAdmin(id:string){return restrictionSchema.parse(await studioRpc('sf_restriction_admin',{p_uid:id}));}
 export async function restrictionSet(id:string,scope:'account'|'communication'|'clear',days:number,reason:string){await studioRpc('sf_restriction_set',{p_uid:id,p_scope:scope,p_days:days,p_reason:reason});}
-export async function proAnalytics(){return z.object({comments:z.number(),messages:z.number(),clans:z.number(),restrictions:z.number()}).parse(await studioRpc('sf_pro_analytics'));}
+export async function proAnalytics(){return z.object({comments:z.number(),messages:z.number(),restrictions:z.number()}).parse(await studioRpc('sf_pro_analytics'));}
 
 export function liveCredentials(){return {base,key};}
 
