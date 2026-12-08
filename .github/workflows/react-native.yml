@@ -78,6 +78,12 @@ jobs:
       - uses: android-actions/setup-android@v4
         with:
           packages: 'platform-tools platforms;android-36 build-tools;36.0.0'
+      - name: Установка и проверка Android NDK
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          set -euo pipefail
+          bash mobile/scripts/install-ndk.sh
       - name: Серверные тесты
         run: node --test backend/notifications/deliver.test.mjs backend/max/sync.test.mjs
       - name: Подготовка логотипа
